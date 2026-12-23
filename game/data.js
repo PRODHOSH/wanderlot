@@ -1,0 +1,155 @@
+export const GO_PAY = 200,
+  FINE = 50,
+  PRISON = 10,
+  HOUSES = 32,
+  HOTELS = 12;
+export const RULES = {
+  double: {
+    icon: 'x2',
+    name: 'Double rent for a full set',
+    text: 'Own a whole country and visitors pay you double.',
+    on: true,
+  },
+  vacation: {
+    icon: 'palm',
+    name: 'Vacation cash',
+    text: 'Taxes and fines pile up. Land on Vacation to take it all.',
+    on: true,
+  },
+  auction: {
+    icon: 'gavel',
+    name: 'Auction',
+    text: 'If someone doesn’t buy a city, everyone can bid on it.',
+    on: true,
+  },
+  prison: {
+    icon: 'bars',
+    name: 'No rent while in prison',
+    text: 'Nobody pays you while you are in prison.',
+    on: false,
+  },
+  mortgage: {
+    icon: 'bank',
+    name: 'Mortgage',
+    text: 'Borrow half a city’s price. No rent until you repay.',
+    on: true,
+  },
+  even: {
+    icon: 'homes',
+    name: 'Build evenly',
+    text: 'One house in each city before any gets a second.',
+    on: true,
+  },
+  order: { icon: 'dice', name: 'Roll to see who starts', text: 'The highest roll goes first.', on: true },
+};
+export const CASH_OPTIONS = [500, 1000, 1500, 2000, 2500, 3000];
+export const DISTRICTS = {
+  brazil: { name: 'Brazil', color: '#1f9d6b', build: 50 },
+  israel: { name: 'Israel', color: '#3f9fd8', build: 60 },
+  italy: { name: 'Italy', color: '#d9578f', build: 90 },
+  germany: { name: 'Germany', color: '#e08a1e', build: 100 },
+  china: { name: 'China', color: '#d8392f', build: 140 },
+  france: { name: 'France', color: '#7a5fd0', build: 150 },
+  uk: { name: 'United Kingdom', color: '#12807a', build: 190 },
+  usa: { name: 'United States', color: '#2f56b8', build: 200 },
+};
+const s = (name, district, price) => ({ kind: 'city', name, district, price });
+const air = name => ({ kind: 'airport', name, price: 200 }),
+  co = (name, icon) => ({ kind: 'company', name, icon, price: 150 });
+const sur = () => ({ kind: 'surprise', name: 'Surprise' }),
+  tre = () => ({ kind: 'treasure', name: 'Treasure' });
+export const SPACES = [
+  { kind: 'start', name: 'Start' },
+  s('Salvador', 'brazil', 60),
+  tre(),
+  s('Rio', 'brazil', 80),
+  s('Haifa', 'israel', 100),
+  air('TLV Airport'),
+  s('Tel Aviv', 'israel', 100),
+  { kind: 'tax', name: 'Earnings Tax', pct: 10 },
+  s('Jerusalem', 'israel', 120),
+  sur(),
+  { kind: 'prison', name: 'Prison' },
+  s('Venice', 'italy', 140),
+  s('Milan', 'italy', 140),
+  co('Power Company', 'bolt'),
+  s('Rome', 'italy', 160),
+  air('FCO Airport'),
+  s('Frankfurt', 'germany', 180),
+  s('Munich', 'germany', 180),
+  s('Berlin', 'germany', 200),
+  tre(),
+  { kind: 'vacation', name: 'Vacation' },
+  s('Shenzhen', 'china', 220),
+  s('Beijing', 'china', 220),
+  co('Water Company', 'drop'),
+  s('Shanghai', 'china', 240),
+  air('CDG Airport'),
+  s('Lyon', 'france', 260),
+  s('Toulouse', 'france', 260),
+  s('Paris', 'france', 280),
+  sur(),
+  { kind: 'goprison', name: 'Go to Prison' },
+  s('Liverpool', 'uk', 300),
+  s('Manchester', 'uk', 300),
+  tre(),
+  s('London', 'uk', 320),
+  air('JFK Airport'),
+  s('San Francisco', 'usa', 360),
+  sur(),
+  s('New York', 'usa', 400),
+  { kind: 'tax', name: 'Premium Tax', flat: 80 },
+].map((x, i) => ({ ...x, i }));
+export const N = SPACES.length,
+  SIDE = N / 4;
+export const LEVELS = ['Land only', '1 house', '2 houses', '3 houses', '4 houses', 'Hotel'];
+export const RENT_MULT = [0.1, 0.5, 1.3, 2.4, 3.1, 3.8];
+export const AIRPORT_RENT = [0, 25, 50, 100, 200];
+export const CARDS = {
+  surprise: [
+    { text: 'You sold your window seat. Twice.', cash: 60 },
+    { text: 'You raced a camel. The camel was better.', cash: -50 },
+    { text: 'A tailwind carries you all the way to Start.', to: 0 },
+    { text: 'You wake up on the red-eye to New York.', to: 38 },
+    { text: 'A stranger’s boarding pass takes you to CDG Airport.', to: 25 },
+    { text: 'You left your hat three stops ago.', back: 3 },
+    { text: 'That was not your suitcase. Go to prison.', jail: true },
+    { text: 'A guard loves your ukulele. Leave prison once for free.', pass: true },
+    { text: 'Pigeons moved in. Pay $25 per house and $100 per hotel.', house: 25, hotel: 100 },
+  ],
+  treasure: [
+    { text: 'Your street food photo wins a contest.', cash: 120 },
+    { text: 'A stranger mails back your lost wallet, with extra in it.', cash: 80 },
+    { text: 'Someone paid you to stop singing.', cash: 40 },
+    { text: 'You find a gold coin in a dumpling.', cash: 150 },
+    { text: 'Your suitcase took a different holiday.', cash: -70 },
+    { text: 'You tipped in the wrong currency.', cash: -100 },
+    { text: 'You organise the group photo. Everyone chips in.', each: 25 },
+    { text: 'The warden is your cousin. Leave prison once for free.', pass: true },
+  ],
+};
+export const TOKENS = [
+  'kettle',
+  'duck',
+  'cactus',
+  'toast',
+  'yeti',
+  'snail',
+  'turtle',
+  'whale',
+  'crane',
+  'cart',
+];
+export const TOKEN_NAMES = {
+  kettle: 'Hot kettle',
+  duck: 'Pool duck',
+  cactus: 'Cool cactus',
+  toast: 'Burnt toast',
+  yeti: 'Tiny yeti',
+  snail: 'Speedy snail',
+  turtle: 'Drum turtle',
+  whale: 'Sky whale',
+  crane: 'Paper crane',
+  cart: 'Noodle cart',
+};
+export const PCOLORS = ['#e8503a', '#1fae9d', '#e5a61f', '#8f6fe0', '#ef6f9f', '#6fae3f'];

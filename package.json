@@ -1,0 +1,37 @@
+{
+  "name": "wanderlot",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5391 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint . && prettier --check .",
+    "test": "node --test --test-concurrency=5 test/*.test.js",
+    "test:server": "vite build && node test/server.mjs",
+    "test:browser": "vite build && bash test/browser/all.sh",
+    "deploy": "npm run lint && npm test && vite build && wrangler deploy"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource-variable/onest": "^5.3.2",
+    "@fontsource/bagel-fat-one": "^5.3.1",
+    "gsap": "^3.15.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.3",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.5",
+    "wrangler": "^4.177.0"
+  },
+  "description": "A property trading board game for two to six players, in 3D or 2D, in the browser.",
+  "engines": {
+    "node": ">=22"
+  }
+}
