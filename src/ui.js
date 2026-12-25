@@ -58,7 +58,12 @@ I.dots = 'M5 12h.01M12 12h.01M19 12h.01';
 I.fast = 'm4 6 7 6-7 6zM13 6l7 6-7 6z';
 I.pen = 'm4 20 1-4L16 5l3 3L8 19l-4 1Z';
 I.back = 'M19 12H5m6-6-6 6 6 6';
+I.mail = 'M3.5 6h17v12h-17zM4 6.500l8 6.500 8-6.500';
 const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
+// Who made the game and how to reach them. It opens from the title screen.
+const MAIL = 'hello@prodhosh.me',
+  FACE = '<img src="./brand/maker.webp" width="192" height="192" alt="">',
+  MAKER = `<button type="button" class="maker" popovertarget="contact">${FACE}<span>Made by Prodhosh</span></button><section class="contact" id="contact" popover aria-label="Contact">${FACE}<div><h2>Prodhosh V.S</h2><p>Found a bug or have an idea? Write to me.</p></div><a class="btn main" href="mailto:${MAIL}?subject=Wanderlot">${ic('mail')}${MAIL}</a><button type="button" class="btn" data-do="mail">${ic('copy')}<span>Copy email</span></button><a class="btn" href="https://github.com/PRODHOSH" target="_blank" rel="noopener">GitHub</a></section>`;
 // A flag for a city, a clay icon for everything else
 // Dark or white text, whichever reads better on a colour
 const inkOn = c => {
@@ -283,6 +288,16 @@ export class UI {
           this.toast(u);
         }
       },
+      mail: async () => {
+        const e = $('[data-do=mail] span');
+        try {
+          await navigator.clipboard.writeText(MAIL);
+          e.textContent = 'Copied';
+          setTimeout(() => (e.textContent = 'Copy email'), 2000);
+        } catch {
+          this.toast(MAIL);
+        }
+      },
       roll: () => go('roll'),
       end: () => go('end'),
       buy: () => go('buy'),
@@ -435,7 +450,7 @@ export class UI {
         return { token, color: PCOLORS.filter(c => c !== l.color)[(at + i * 3) % 9], wear: STARTER[token] };
       });
     this.page(
-      `<main class="home"><section class="front">${LOGO}${err ? `<p class="err" role="alert">${esc(err)}</p>` : `<p class="tag" role="status">${line}</p>`}${side}</section><section class="cast"><span data-show="left"></span><span data-show="right"></span><div class="hero"><button type="button" data-do="dress" data-show="hero" aria-label="Change your character, now ${TOKEN_NAMES[l.token]}"></button><label class="nameplate"><input name="name" form="join" data-me maxlength="14" placeholder="Type your name" aria-label="Your name" autocomplete="off" value="${esc(localStorage.wlName || '')}"></label><button type="button" class="btn small" data-do="dress">${ic('pen')}Change character</button></div></section></main>`,
+      `<main class="home"><section class="front">${LOGO}${err ? `<p class="err" role="alert">${esc(err)}</p>` : `<p class="tag" role="status">${line}</p>`}${side}</section><section class="cast"><span data-show="left"></span><span data-show="right"></span><div class="hero"><button type="button" data-do="dress" data-show="hero" aria-label="Change your character, now ${TOKEN_NAMES[l.token]}"></button><label class="nameplate"><input name="name" form="join" data-me maxlength="14" placeholder="Type your name" aria-label="Your name" autocomplete="off" value="${esc(localStorage.wlName || '')}"></label><button type="button" class="btn small" data-do="dress">${ic('pen')}Change character</button></div></section>${MAKER}</main>`,
     );
     this.show.keep(['hero', 'left', 'right']);
     this.show.set('left', cast[0]);
