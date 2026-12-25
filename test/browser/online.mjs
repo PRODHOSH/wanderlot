@@ -106,7 +106,8 @@ const store = A.context(),
 await A.close();
 await B.waitForFunction(() => document.body.innerText.includes('lost connection'), null, { timeout: 5000 });
 const gone = Date.now();
-while ((await round(B)) <= before && Date.now() - gone < 60000) await play([B], 1000);
+// At normal speed a round takes most of a minute, and the server waits a little before it covers for the host
+while ((await round(B)) <= before && Date.now() - gone < 110000) await play([B], 1000);
 console.log(tag, 'host gone, game moved from round', before, 'to', await round(B));
 assert.ok((await round(B)) > before, 'a bot must keep the game going without the host');
 const C = await store.newPage();
