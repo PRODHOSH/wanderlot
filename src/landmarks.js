@@ -19,7 +19,7 @@ const lawn = (k, r) =>
   k
     .cyl('#7f959a', r + 0.1, r + 0.12, 0.06, 0, 0.03, 0, { n: 40 })
     .cyl(GRASS, r, r, 0.08, 0, 0.04, 0, { n: 40 });
-const palm = (k, x, z, h = 1) => {
+export const palm = (k, x, z, h = 1) => {
   k.cyl('#a07a55', 0.035, 0.06, h, x, h / 2, z, { n: 7 });
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * 6.283;

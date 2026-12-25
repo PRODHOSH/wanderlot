@@ -103,6 +103,12 @@ export class GameRoom extends DurableObject {
   }
 
   async webSocketClose(ws) {
+    // Answer the goodbye, or the browser waits ten seconds before it believes the line is closed
+    try {
+      ws.close(1000);
+    } catch {
+      // Already closed on both sides.
+    }
     await this.gone(ws);
   }
   async webSocketError(ws) {

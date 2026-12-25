@@ -1,0 +1,706 @@
+/* The big moments: turn card, dice total, payday, a visit to someone's property, and drawn cards */
+/* the edge of the screen wears the colour of whoever is playing */
+#ui > .game::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  border: 5px solid var(--turn, transparent);
+  pointer-events: none;
+  transition: border-color 0.4s var(--ease);
+}
+.player {
+  position: relative;
+}
+.player.on {
+  background: color-mix(in srgb, var(--c), #0d181f 48%);
+}
+.player.on small {
+  color: #fff;
+}
+.delta {
+  position: absolute;
+  right: 6px;
+  top: -4px;
+  z-index: 3;
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: #157a56;
+  color: #fff;
+  font: 400 1.125rem/1.4 var(--display);
+  animation: delta 1.7s var(--ease) both;
+}
+.delta.loss {
+  background: #b5311b;
+}
+@keyframes delta {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.7);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.1);
+  }
+  20%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+/* phones: the world dims behind the turn card */
+.stage::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: #0b1d27;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.dim .stage::before {
+  opacity: 0.5;
+}
+.turncard {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  z-index: 7;
+  width: min(330px, 86cqw);
+  padding: 26px 22px 24px 148px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--c), #0d181f 26%);
+  border: 4px solid #fbf6ea;
+  color: #fff;
+  box-shadow: 0 22px 50px rgb(0 0 0/0.42);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: turncard 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+}
+.turncard img {
+  position: absolute;
+  left: -8px;
+  bottom: -4px;
+  width: 168px;
+  height: 168px;
+  animation: lean 0.55s 0.08s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+}
+.turncard h2 {
+  font: 400 1.75rem/1.05 var(--display);
+}
+.turncard p {
+  margin-top: 6px;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+.turncard.bye {
+  opacity: 0;
+  transform: translate(-50%, -78%) scale(0.86);
+  transition:
+    opacity 0.2s,
+    transform 0.24s cubic-bezier(0.5, 0, 0.9, 0.4);
+}
+@keyframes turncard {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 20%) scale(0.7) rotate(-5deg);
+  }
+}
+@keyframes lean {
+  from {
+    transform: translateY(60px) rotate(18deg) scale(0.7);
+  }
+}
+.roll {
+  bottom: 27%;
+  font-size: clamp(3.75rem, 11cqh, 6rem);
+  text-align: center;
+  transition: opacity 0.12s;
+}
+.roll.show {
+  animation: pop 0.42s cubic-bezier(0.2, 1.7, 0.4, 1);
+}
+.roll small {
+  display: block;
+  color: inherit;
+  font: 400 0.5em/1 var(--display);
+}
+.roll.twin {
+  color: #fff;
+}
+@keyframes pop {
+  from {
+    transform: translateX(-50%) scale(0.3);
+  }
+}
+.burst {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  z-index: 8;
+  display: grid;
+  justify-items: center;
+  translate: -50% -50%;
+  color: #17323f;
+  pointer-events: none;
+  animation: burst 1.5s both;
+}
+.burst i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 330px;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: #ffc82e;
+  clip-path: polygon(
+    50% 0,
+    58% 14%,
+    71% 5%,
+    74% 21%,
+    90% 18%,
+    86% 34%,
+    100% 42%,
+    88% 52%,
+    98% 65%,
+    82% 69%,
+    83% 86%,
+    67% 81%,
+    59% 97%,
+    49% 85%,
+    36% 98%,
+    31% 82%,
+    14% 85%,
+    18% 69%,
+    1% 63%,
+    13% 51%,
+    2% 37%,
+    18% 33%,
+    14% 17%,
+    30% 20%,
+    35% 4%,
+    44% 14%
+  );
+  animation: spin 1.5s linear;
+}
+@keyframes spin {
+  from {
+    rotate: -28deg;
+  }
+  to {
+    rotate: 14deg;
+  }
+}
+.burst b {
+  position: relative;
+  font: 400 2rem/1 var(--display);
+}
+.burst strong {
+  position: relative;
+  margin-top: 4px;
+  font: 400 4rem/1 var(--display);
+  color: #fff;
+  -webkit-text-stroke: 9px #17323f;
+  paint-order: stroke fill;
+}
+@keyframes burst {
+  0% {
+    scale: 0.1;
+    opacity: 0;
+  }
+  18% {
+    scale: 1.14;
+    opacity: 1;
+  }
+  28%,
+  80% {
+    scale: 1;
+    opacity: 1;
+  }
+  100% {
+    scale: 0.5;
+    opacity: 0;
+  }
+}
+/* a deed that swings in like a sign on a hinge */
+.visit {
+  position: absolute;
+  right: clamp(8px, 5cqw, 64px);
+  top: 50%;
+  z-index: 5;
+  width: 226px;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 5px solid #fbf6ea;
+  background: #fbf6ea;
+  color: #17323f;
+  text-align: center;
+  box-shadow: 0 18px 44px rgb(0 0 0/0.4);
+  pointer-events: none;
+  transform: translateY(-54%) rotate(1.5deg);
+  transform-origin: 100% 0;
+  animation: swing 0.75s cubic-bezier(0.25, 1.5, 0.45, 1) backwards;
+}
+@keyframes swing {
+  from {
+    transform: translate(130%, -60%) rotate(38deg);
+  }
+}
+.visit.bye {
+  opacity: 0;
+  transform: translate(60%, -54%) rotate(12deg);
+  transition:
+    opacity 0.2s,
+    transform 0.22s ease-in;
+}
+.visit .scene {
+  display: block;
+  width: 100%;
+  height: 122px;
+  object-fit: cover;
+  object-position: 50% 40%;
+  border-radius: 9px 9px 0 0;
+  border-bottom: 10px solid var(--c);
+}
+.visit h2 {
+  margin-top: 10px;
+  font: 400 1.375rem/1.1 var(--display);
+}
+.visit p {
+  font-size: 0.9375rem;
+}
+.visit strong {
+  display: block;
+  font: 400 2.5rem/1.1 var(--display);
+}
+.plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 8px;
+  background: color-mix(in srgb, var(--o), #0d181f 34%);
+  color: #fff;
+  font-weight: 600;
+}
+.plate .face {
+  width: 30px;
+  height: 30px;
+  --c: #fbf6ea;
+}
+/* buying in 3D: the deed swings in on the right so the place itself stays in view */
+@media (min-width: 901px) and (min-height: 521px) {
+  body[data-view='solid'] .modal:has(.deed) {
+    place-items: center end;
+  }
+  body[data-view='solid'] .modal .deed {
+    transform-origin: 100% 0;
+    animation: swing-in 0.6s cubic-bezier(0.25, 1.35, 0.45, 1);
+  }
+  body[data-view='solid'] .modal.still .deed {
+    animation: none;
+  }
+}
+@keyframes swing-in {
+  from {
+    transform: translateX(70%) rotate(24deg);
+    opacity: 0;
+  }
+}
+.photo {
+  height: 184px;
+}
+.photo > img:first-child {
+  object-position: 50% 40%;
+}
+/* drawn cards are postcards that turn over */
+.postcard {
+  --p: #6a55c9;
+  width: min(560px, calc(100% - 24px));
+  aspect-ratio: 16/9;
+  perspective: 1400px;
+  pointer-events: auto;
+}
+.postcard.treasure {
+  --p: #a86c0c;
+}
+.postcard .turn {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: turn 0.75s 0.1s cubic-bezier(0.3, 0.9, 0.3, 1.08) backwards;
+}
+@keyframes turn {
+  from {
+    transform: rotateY(-180deg) scale(0.8);
+  }
+}
+.side {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: 0 20px 50px rgb(0 0 0/0.45);
+}
+.side.back {
+  transform: rotateY(180deg);
+  background: var(--p);
+  border: 12px solid #fbf6ea;
+  display: grid;
+  place-items: center;
+}
+.side.back img {
+  width: 26%;
+}
+.side.front {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / 45% minmax(0, 1fr);
+  column-gap: 20px;
+  padding: 14px 20px 16px 14px;
+  background: #fbf6ea;
+  color: #17323f;
+}
+.side .art {
+  grid-area: 1/1/4/2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 9px;
+}
+.side header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 6px;
+}
+.side header .face {
+  width: 34px;
+  height: 34px;
+  background: #e6edea;
+  box-shadow:
+    0 0 0 2px #fbf6ea,
+    0 0 0 4px var(--c);
+}
+.side h2 {
+  font: 400 1.625rem/1.1 var(--display);
+  color: var(--p);
+}
+.side p {
+  align-self: center;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.side strong {
+  justify-self: start;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: #e2ebe7;
+  font-size: 1.0625rem;
+}
+.side .plus {
+  background: #cdebd8;
+  color: #0d5f3f;
+}
+.side .minus {
+  background: #fadcd5;
+  color: #9a2612;
+}
+.mark-post {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 92px !important;
+  height: 46px !important;
+  fill: none;
+  stroke: #17323f;
+  stroke-width: 2;
+  opacity: 0.3;
+}
+.coin {
+  width: 34px;
+  height: 18px;
+  margin: 0 -9px;
+  border: 2px solid #e9f3dd;
+  border-radius: 3px;
+  background: #4fa678 radial-gradient(circle, #e9f3dd 5px, transparent 6px);
+  box-shadow: 0 2px 4px rgb(0 0 0/0.35);
+}
+@media (max-width: 900px), (max-height: 520px) {
+  #ui > .game::after {
+    border-width: 3px;
+  }
+  .visit {
+    top: auto;
+    bottom: 104px;
+    right: 8px;
+    width: 180px;
+    transform: rotate(1.5deg);
+  }
+  @keyframes swing {
+    from {
+      transform: translateX(130%) rotate(38deg);
+    }
+  }
+  .visit.bye {
+    transform: translateX(60%) rotate(12deg);
+  }
+  .visit .scene {
+    height: 86px;
+  }
+  .visit strong {
+    font-size: 2rem;
+  }
+  .turncard {
+    top: 40%;
+  }
+  .burst i {
+    width: 280px;
+  }
+  .rail .player {
+    grid-template-columns: 28px minmax(0, 1fr);
+    column-gap: 9px;
+  }
+  .rail .player strong {
+    font-size: 0.8125rem;
+    letter-spacing: -0.02em;
+  }
+  .rail .face {
+    width: 28px;
+    height: 28px;
+  }
+  .delta {
+    right: 0;
+    top: auto;
+    bottom: -8px;
+    padding: 1px 7px;
+    font-size: 0.9375rem;
+  }
+  .modal:has(.postcard) {
+    inset: 0;
+    place-items: center;
+  }
+  .postcard {
+    width: min(330px, calc(100vw - 40px));
+    aspect-ratio: 3/4.5;
+  }
+  .side.front {
+    grid-template: 52% auto minmax(0, 1fr) auto/1fr;
+    padding: 12px 12px 16px;
+  }
+  .side .art {
+    grid-area: 1/1;
+  }
+  .side header,
+  .side p,
+  .side strong {
+    margin: 0 6px;
+  }
+  .side p {
+    font-size: 1.0625rem;
+  }
+  .side.back img {
+    width: 44%;
+  }
+  .mark-post {
+    top: auto;
+    bottom: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turncard,
+  .turncard img,
+  .visit,
+  .postcard .turn,
+  .roll.show,
+  .burst,
+  .burst i,
+  .delta,
+  .modal .deed {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 900px), (max-height: 520px) {
+  .photo {
+    height: 112px;
+  }
+  .lot .photo {
+    height: 72px;
+  }
+}
+@media (max-width: 380px) {
+  .rail {
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .rail .player {
+    grid-template-columns: 24px minmax(0, 1fr);
+    column-gap: 7px;
+    padding: 4px;
+  }
+  .rail .player .face {
+    width: 22px;
+    height: 22px;
+    margin-left: 1px;
+  }
+  .rail .player strong {
+    font-size: 0.75rem;
+  }
+  .dock .btn {
+    padding: 0 8px;
+    font-size: 0.9375rem;
+  }
+  .dock .main {
+    padding: 0 10px;
+    font-size: 1rem;
+  }
+}
+@media (max-width: 480px) {
+  .seats .empty button {
+    padding: 0 4px;
+    gap: 4px;
+    font-size: 0.875rem;
+  }
+}
+/* what you can do with a card stays in reach, however short the screen */
+.modal .deed {
+  display: flex;
+  flex-direction: column;
+}
+.modal .deed > * {
+  flex: none;
+}
+.modal .deed > .row {
+  position: sticky;
+  bottom: -20px;
+  z-index: 2;
+  margin: 0 -20px -20px;
+  padding: 10px 20px 16px;
+  background: var(--surface);
+}
+/* the opened deed stands beside the button, not on it */
+@media (min-width: 901px) and (min-height: 521px) {
+  body[data-view='solid'] .stage:has(.modal:not([hidden]) .deed) .dock {
+    translate: -48px;
+  }
+}
+/* a phone on its side: the board on the left, everything else in one column on the right */
+@media (max-height: 520px) and (orientation: landscape) {
+  #ui > .game {
+    display: grid;
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 232px;
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  }
+  .left {
+    grid-area: 1/2;
+    padding: 4px;
+    gap: 2px;
+  }
+  .left .brand {
+    display: none;
+  }
+  .seg {
+    width: 88px;
+  }
+  .tools .icon {
+    width: 34px;
+  }
+  .rail {
+    grid-area: 2/2;
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-columns: auto;
+  }
+  .stage {
+    grid-area: 1/1/4/2;
+    min-height: 0;
+  }
+  .dock {
+    position: fixed;
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    bottom: 8px;
+    width: 232px;
+  }
+  .dock .main {
+    flex-basis: 100%;
+    order: -1;
+  }
+  .modal,
+  .modal:has(.postcard) {
+    inset: 8px 248px 8px 8px;
+    place-items: center;
+  }
+  .modal > .card {
+    max-width: 480px;
+    max-height: calc(100dvh - 16px);
+  }
+  .photo {
+    height: 76px;
+  }
+  .drawer {
+    left: auto;
+    width: 340px;
+    max-height: calc(100dvh - 16px);
+  }
+  .visit {
+    bottom: auto;
+    top: 50%;
+    transform: translateY(-50%) rotate(1.5deg);
+  }
+  .turncard {
+    top: 50%;
+  }
+  .roll {
+    bottom: 14%;
+    font-size: 3.5rem;
+  }
+  .postcard {
+    width: min(480px, 100%);
+    aspect-ratio: 16/9;
+  }
+  .side.front {
+    grid-template: auto minmax(0, 1fr) auto / 42% minmax(0, 1fr);
+    padding: 12px 16px 14px 12px;
+  }
+  .side .art {
+    grid-area: 1/1/4/2;
+  }
+  .mark-post {
+    display: none;
+  }
+  #say {
+    left: calc(50% - 124px);
+    top: 12px;
+    bottom: auto;
+  }
+  .home {
+    padding: 16px 20px;
+    gap: 8px;
+  }
+  .home h1 svg {
+    display: none;
+  }
+  .cols {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lobby {
+    padding: 12px 16px;
+    gap: 10px;
+  }
+  .seats li {
+    height: 128px;
+  }
+  .face3,
+  .face3 img {
+    height: 64px;
+  }
+}

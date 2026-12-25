@@ -6,16 +6,20 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { ContactPass } from './contact.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Kit } from './kit.js';
-import { makeToken, makeBuilding } from './actors.js';
+import { makeBuilding } from './actors.js';
+import { animate, makeToken, mood } from './characters.js';
+import { airport, balloon, box, crate, helicopter, lounger, makeJet, note, town } from './props.js';
 import { Dice } from './dice.js';
 import { SPACES, N, SIDE, DISTRICTS } from '../game/data.js';
-import { drawTile } from './tiles.js';
+import { drawTile, glyph, pic, KIND } from './tiles.js';
 import { MARK } from './icons.js';
-import { landmark, townhouse, wheel, carGeo, piece, cage, corner } from './landmarks.js';
+import { landmark, palm, townhouse, wheel, carGeo, piece, cage, corner } from './landmarks.js';
 const L = 13.875,
   TW = 23.6 / 9,
   TOP = 0.3,
+  calm = matchMedia('(prefers-reduced-motion: reduce)').matches,
   V3 = (x, y, z) => new THREE.Vector3(x, y, z),
   PI = Math.PI;
 export function pose(i) {
@@ -67,27 +71,39 @@ function surface(kind) {
 }
 const PAL = {
   day: {
-    top: '#0c1418',
-    mid: '#111b21',
-    low: '#16232a',
-    sun: '#fff0da',
-    si: 3,
-    hi: 1.15,
-    hs: '#d3e6ee',
-    hg: '#4a5a60',
+    top: '#2f7fb5',
+    mid: '#8cc7dc',
+    low: '#cfe9e6',
+    sun: '#ffeccb',
+    si: 2.15,
+    hi: 0.62,
+    hs: '#dcf0f8',
+    hg: '#7c9a86',
     st: 0,
-    ex: 1.05,
+    ex: 1.24,
     az: 0.7,
     el: 0.95,
   },
 };
 export const TIMES = ['day', 'day', 'day', 'day'];
+// A board space: its five plain sides are one draw call and its printed top another
+const slab = (w, d) => {
+  const g = new THREE.BoxGeometry(w, 0.2, d),
+    ix = [...g.index.array];
+  g.setIndex([...ix.slice(0, 12), ...ix.slice(18), ...ix.slice(12, 18)]);
+  g.clearGroups();
+  g.addGroup(0, 30, 0);
+  g.addGroup(30, 6, 1);
+  return g;
+};
 export class World {
   constructor(el, { low = false } = {}) {
     this.low = low;
     const r = (this.r = new THREE.WebGLRenderer({ antialias: low, powerPreference: 'high-performance' }));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
+    // Phones redraw the shadows every second frame
+    r.shadowMap.autoUpdate = !low;
     r.toneMapping = THREE.NeutralToneMapping;
     el.append(r.domElement);
     this.scene = new THREE.Scene();
@@ -104,10 +120,13 @@ export class World {
     this.user = { az: 0, el: 0, d: 1 };
     this.orbit = 0;
     this.sky();
+    this.sea();
     this.island();
     this.board();
     this.city();
+    this.decks();
     this.life();
+    this.air();
     this.dice = new Dice(this.scene, 0.42);
     this.fx();
     this.post();
@@ -212,8 +231,31 @@ export class World {
         this.env[k] = this.pm.fromScene(s, 0.02, 0.1, 300).texture;
       }
       this.scene.environment = this.env[k];
-      this.scene.environmentIntensity = 1.4;
+      this.scene.environmentIntensity = 0.5;
     });
+  }
+  // One flat disc of water. The shader draws slow ripples, foam at the beach and haze at the horizon.
+  sea() {
+    this.water = { t: { value: 0 }, haze: { value: new THREE.Color('#a9d6e2') } };
+    const m = new THREE.Mesh(
+      new THREE.CircleGeometry(190, 64).rotateX(-PI / 2),
+      new THREE.ShaderMaterial({
+        uniforms: this.water,
+        vertexShader:
+          'varying vec3 p;void main(){vec4 w=modelMatrix*vec4(position,1.);p=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+        fragmentShader: `varying vec3 p;uniform float t;uniform vec3 haze;
+      float edge(vec2 q){vec2 d=abs(q)-14.4;return length(max(d,0.))+min(max(d.x,d.y),0.)-4.4;}
+      void main(){vec2 q=p.xz;float e=edge(q),far=length(q);
+      float w=sin(q.x*.9+t*.7+sin(q.y*.7+t*.4)*1.3)*sin(q.y*1.1-t*.6+sin(q.x*.6-t*.3)*1.4);
+      vec3 c=mix(vec3(.16,.62,.62),vec3(.035,.29,.42),smoothstep(0.,16.,e));
+      c+=smoothstep(.72,.98,w)*.1*smoothstep(90.,15.,far);
+      float f=e-.55-sin(t*.8+q.x*.5+q.y*.4)*.22;
+      c=mix(c,vec3(.93,.98,.96),smoothstep(.16,.02,abs(f))*.65+smoothstep(.45,0.,e)*.5);
+      c=mix(c,haze,smoothstep(35.,150.,far));gl_FragColor=vec4(c,1.);}`,
+      }),
+    );
+    m.position.y = -0.95;
+    this.scene.add(m);
   }
   island() {
     const R = 18.1,
@@ -254,13 +296,14 @@ export class World {
       this.scene.add(m);
       return m;
     };
-    ext(R, 4, 0.5, -0.72, '#1a2b34', 0.7);
-    ext(16.42, 2, 0.3, -0.32, '#0f1b22', 0.6);
-    ext(11.4, 1.2, 0.2, -0.1, '#3d695b', 0.95);
+    ext(R + 0.7, 4.4, 0.3, -1.2, '#e2c48d', 1);
+    ext(R, 4, 0.5, -0.72, '#f0dcae', 0.95);
+    ext(16.42, 2, 0.3, -0.32, '#fbf6ea', 0.55);
+    ext(11.4, 1.2, 0.2, -0.1, '#7fa85a', 0.95);
     for (let e = 0; e < 4; e++) {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(e % 2 ? 0.5 : 19.5, e % 2 ? 18.5 : 0.5).rotateX(-PI / 2),
-        new THREE.MeshStandardMaterial({ color: '#6f8a86', roughness: 0.95 }),
+        new THREE.MeshStandardMaterial({ color: '#e6d9b8', roughness: 0.95 }),
       );
       m.position.set([0, 9.5, 0, -9.5][e], 0.29, [9.5, 0, -9.5, 0][e]);
       m.receiveShadow = true;
@@ -282,7 +325,7 @@ export class World {
   }
   board() {
     this.tiles = [];
-    const wood = new THREE.MeshStandardMaterial({ color: '#16262f', roughness: 0.6 }),
+    const wood = new THREE.MeshStandardMaterial({ color: '#e9e0cb', roughness: 0.6 }),
       k = new Kit();
     SPACES.forEach((sp, i) => {
       const p = pose(i),
@@ -301,8 +344,14 @@ export class World {
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 12;
+      const img = new Image();
+      img.onload = () => {
+        drawTile(x, sp, w, d, img);
+        t.needsUpdate = true;
+      };
+      img.src = pic(sp);
       const top = new THREE.MeshStandardMaterial({ map: t, roughness: 0.82 }),
-        m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), [wood, wood, top, wood, wood, wood]);
+        m = new THREE.Mesh(slab(w, d), [wood, top]);
       m.position.y = TOP - 0.1;
       m.receiveShadow = m.castShadow = true;
       m.userData.i = i;
@@ -313,50 +362,13 @@ export class World {
       if (sp.price) {
         k.at(p.x, 0, p.z, p.ry, q => {
           if (sp.kind === 'city') {
-            q.rbox('#33604f', 2.3, 0.14, 1.7, 0, 0.24, -3.15, { rad: 0.05 });
+            q.rbox('#8fbf6a', 2.3, 0.14, 1.7, 0, 0.24, -3.15, { rad: 0.05 });
           } else if (sp.kind === 'airport')
-            q.at(
-              0,
-              0.03,
-              -0.4,
-              0,
-              q => {
-                q.box('#59646c', 2.6, 0.1, 1.75, 0, 0.25, -3.15);
-                for (let n = 0; n < 5; n++) q.box('#ffffff', 0.26, 0.012, 0.05, -1 + n * 0.5, 0.307, -2.62);
-                q.box('#e9eef0', 1.35, 0.34, 0.5, 0.45, 0.47, -3.65)
-                  .box('#3d6f8f', 1.3, 0.17, 0.02, 0.45, 0.5, -3.39)
-                  .box('#c5d0d6', 1.45, 0.05, 0.62, 0.45, 0.66, -3.63);
-                q.cyl('#e9eef0', 0.1, 0.14, 1.1, -0.85, 0.85, -3.65, { n: 14 })
-                  .cyl('#3d6f8f', 0.25, 0.19, 0.24, -0.85, 1.5, -3.65, { n: 14 })
-                  .cyl('#e9eef0', 0.27, 0.27, 0.05, -0.85, 1.65, -3.65, { n: 14 })
-                  .cyl('#c9371f', 0.015, 0.015, 0.28, -0.85, 1.8, -3.65, { n: 6 });
-                q.at(-0.05, 0.47, -2.85, 1.2, z => {
-                  z.cyl('#ffffff', 0.1, 0.1, 0.85, 0, 0.02, 0, { r: [PI / 2, 0, 0], n: 14 })
-                    .ball('#ffffff', 0.1, 0, 0.02, 0.42, { s: [1, 1, 1.7], n: 14 })
-                    .add(new THREE.ConeGeometry(0.1, 0.32, 14), '#ffffff', 0, 0.04, -0.56, {
-                      r: [-PI / 2, 0, 0],
-                    })
-                    .box('#25455a', 0.13, 0.04, 0.09, 0, 0.08, 0.46);
-                  for (const m of [-1, 1])
-                    z.box('#e3e9ec', 0.62, 0.025, 0.2, m * 0.34, 0, -0.02, { r: [0, m * 0.42, 0] })
-                      .cyl('#8b979e', 0.045, 0.045, 0.17, m * 0.28, -0.06, 0.06, { r: [PI / 2, 0, 0], n: 10 })
-                      .box('#e3e9ec', 0.24, 0.02, 0.11, m * 0.13, 0.06, -0.6, { r: [0, m * 0.4, 0] });
-                  z.box(
-                    ['#c9371f', '#f0762b', '#d93a4a', '#3b6fd4'][Math.floor(i / SIDE)],
-                    0.025,
-                    0.28,
-                    0.2,
-                    0,
-                    0.2,
-                    -0.6,
-                    { r: [0.35, 0, 0] },
-                  );
-                });
-              },
-              0.88,
+            q.at(0, 0.03, -3.18, 0, z =>
+              airport(z, ['#e04a30', '#1f9d6b', '#6a55c9', '#e5a61f'][Math.floor(i / SIDE)]),
             );
           else if (sp.icon === 'bolt') {
-            q.rbox('#33604f', 2.2, 0.12, 1.7, 0, 0.26, -3.15);
+            q.rbox('#8fbf6a', 2.2, 0.12, 1.7, 0, 0.26, -3.15);
             for (const [a, h] of [
               [-0.6, 1.9],
               [0.5, 2.3],
@@ -384,7 +396,7 @@ export class World {
               }
             }
           } else {
-            q.rbox('#33604f', 2.2, 0.12, 1.7, 0, 0.26, -3.15);
+            q.rbox('#8fbf6a', 2.2, 0.12, 1.7, 0, 0.26, -3.15);
             for (const u of [-1, 1])
               for (const z of [-3.5, -2.9])
                 q.cyl('#7c8a92', 0.035, 0.045, 1.25, -0.45 + u * 0.28, 0.9, z, { n: 8 });
@@ -404,6 +416,16 @@ export class World {
       const p = local(i, -3, 3, -0.1),
         a = pose(i);
       k.at(p.x, -0.1, p.z, a.ry - PI / 4, q => corner(q, sp.kind));
+    });
+    // Palms and parasols along the beach, kept low so they never hide a space
+    [3, 7, 13, 17, 23, 27, 33, 37].forEach((i, j) => {
+      const p = local(i, j % 2 ? 0.8 : -0.6, 3.25);
+      k.at(p.x, -0.1, p.z, pose(i).ry, q => {
+        if (j % 2) return palm(q, 0, 0, 1.25);
+        q.cyl('#fbf6ea', 0.03, 0.03, 1.05, 0, 0.5, 0, { n: 8 })
+          .add(new THREE.ConeGeometry(0.72, 0.34, 10), KIND.vacation, 0, 1.08, 0)
+          .rbox(['#e04a30', '#f4b93e'][(j >> 1) % 2], 0.42, 0.03, 0.95, 0.85, 0.05, 0.05, { rad: 0.01 });
+      });
     });
     this.scene.add(k.build());
   }
@@ -432,12 +454,14 @@ export class World {
       this.scene.add(m);
     };
     // The plaza, where the dice land, and the ring road around it
-    disc(0, 3.62, G + 0.125, '#21363f', 0.8);
-    disc(3.6, 4.82, G, '#48655f');
-    disc(4.8, 4.88, G + 0.03, '#7f959a');
-    disc(4.87, 6.03, G - 0.005, '#26353d');
-    disc(6.02, 6.1, G + 0.03, '#7f959a');
-    k.cyl('#6f878d', 3.62, 3.72, 0.13, 0, G + 0.025, 0, { n: 72 });
+    disc(0, 3.62, G + 0.125, '#1f5561', 0.75);
+    disc(3.6, 4.82, G, '#e2d5b6');
+    disc(4.8, 4.88, G + 0.03, '#f4eedd');
+    disc(4.87, 6.03, G - 0.005, '#4a5a63');
+    disc(6.02, 6.1, G + 0.03, '#f4eedd');
+    k.cyl('#c9b98f', 3.62, 3.72, 0.13, 0, G + 0.025, 0, { n: 72 });
+    // A low brass rim keeps the dice in the plaza
+    k.torus('#d9a441', 3.5, 0.1, 0, G + 0.2, 0, { r: [PI / 2, 0, 0], s: [1, 1, 1.7], n: 96 });
     for (let i = 0; i < 40; i++) {
       const a = (i / 40) * 6.283;
       k.box('#9fb2b8', 0.035, 0.008, 0.32, Math.sin(a) * R, G + 0.025, Math.cos(a) * R, {
@@ -487,7 +511,7 @@ export class World {
         const side = Math.floor((s + 1) / 2) % 4,
           u = (s % 2 ? -1 : 1) * (2.55 + j * 0.82),
           a = (side * PI) / 2;
-        if (Math.abs(u) > 4.4) continue;
+        if (Math.abs(u) > 4.4 || s === 2 || s === 6) continue; // the two card decks stand here
         const c = Math.cos(a),
           z = Math.sin(a),
           d = 8.35;
@@ -518,6 +542,7 @@ export class World {
         n: 12,
       });
     }
+    k.at(0, G, 0, 0, town);
     this.mill = wheel();
     this.mill.position.set(5.35, G, 8.05);
     this.mill.scale.setScalar(0.72);
@@ -544,73 +569,216 @@ export class World {
     });
     this.scene.add(this.cars);
   }
+  // The two card decks, each a stack on its own little stand facing the board
+  decks() {
+    this.deck = {};
+    const W = 1.5,
+      H = 2,
+      edge = new THREE.MeshStandardMaterial({ color: '#f3ead6', roughness: 0.8 });
+    [
+      ['surprise', 1],
+      ['treasure', 3],
+    ].forEach(([kind, side]) => {
+      const c = document.createElement('canvas');
+      c.width = 384;
+      c.height = 512;
+      const x = c.getContext('2d');
+      x.fillStyle = '#fbf6ea';
+      x.fillRect(0, 0, 384, 512);
+      x.fillStyle = { surprise: '#6a55c9', treasure: '#c98a1b' }[kind];
+      x.beginPath();
+      x.roundRect(22, 22, 340, 468, 26);
+      x.fill();
+      x.strokeStyle = 'rgba(255,255,255,.5)';
+      x.lineWidth = 5;
+      x.setLineDash([16, 12]);
+      x.beginPath();
+      x.roundRect(42, 42, 300, 428, 16);
+      x.stroke();
+      glyph(x, kind, 192, 256, 104, '#fff');
+      const map = new THREE.CanvasTexture(c);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
+      const back = new THREE.MeshStandardMaterial({ map, roughness: 0.55 }),
+        mats = [edge, edge, back, edge, edge, edge],
+        g = new THREE.Group(),
+        stand = new Kit()
+          .rbox('#fbf6ea', W + 0.5, 0.2, H + 0.5, 0, 0.1, 0, { rad: 0.07 })
+          .rbox(KIND[kind], W + 0.28, 0.08, H + 0.28, 0, 0.22, 0, { rad: 0.03 })
+          .build();
+      g.add(stand);
+      for (let i = 0; i < 7; i++) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(W, 0.045, H), mats);
+        m.position.set(Math.sin(i * 5) * 0.025, 0.29 + i * 0.052, Math.cos(i * 3) * 0.025);
+        m.rotation.y = Math.sin(i * 7) * 0.035;
+        m.castShadow = m.receiveShadow = true;
+        g.add(m);
+      }
+      const a = (side * PI) / 2,
+        u = 2.95,
+        d = 8.35;
+      g.position.set(u * Math.cos(a) + d * Math.sin(a), 0.3, -u * Math.sin(a) + d * Math.cos(a));
+      g.rotation.y = a;
+      this.scene.add(g);
+      const lit = new THREE.MeshBasicMaterial({ map, color: '#e4e4e4' });
+      this.deck[kind] = { g, a, fly: [edge, edge, lit, edge, edge, edge] };
+    });
+  }
+  // A gift or a chest lands beside the piece, shakes and bursts open, and the card inside flies to the camera
+  async draw(kind, id) {
+    const i = this.tokens[id].pos,
+      { fly } = this.deck[kind],
+      b = box(kind),
+      at = local(i, 0, 1.05);
+    b.position.copy(at);
+    b.rotation.y = pose(i).ry;
+    b.scale.setScalar(0.94);
+    this.scene.add(b);
+    const p = local(i, 0, 0.2, 1.1);
+    this.shot({ x: p.x, y: p.y, z: p.z, d: 10.5 * this.fit, az: pose(i).az + 0.2, el: 0.42 }, 4.5);
+    await gsap.from(b.position, { y: 7, duration: 0.42, ease: 'power2.in' });
+    this.puff(at, 9, 1.1);
+    this.shake = 0.14;
+    mood(this.tokens[id].g, 'cheer', this.t, 1.4);
+    await gsap
+      .timeline()
+      .to(b.scale, { x: 1.08, y: 0.76, z: 1.08, duration: 0.08 })
+      .to(b.scale, { x: 0.94, y: 0.94, z: 0.94, duration: 0.24, ease: 'back.out(3)' })
+      .to(b.rotation, { z: 0.09, duration: 0.05, yoyo: true, repeat: 7 }, '+=0.02')
+      .to(b.rotation, { z: 0, duration: 0.04 });
+    const lid = b.userData.lid;
+    if (kind === 'surprise') {
+      gsap.to(lid.position, { x: 1.5, y: 3.6, z: -0.7, duration: 0.7, ease: 'power2.out' });
+      gsap.to(lid.rotation, { x: -2, z: -2.4, duration: 0.7 });
+    } else gsap.to(lid.rotation, { x: -1.9, duration: 0.42, ease: 'back.out(1.8)' });
+    this.confetti(at.clone().add(V3(0, 1, 0)), 44);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.045, 2), fly),
+      from = at.clone().add(V3(0, 0.6, 0)),
+      q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(1.2, pose(i).ry, 0)),
+      face = new THREE.Quaternion().setFromEuler(new THREE.Euler(PI / 2, 0, 0)),
+      o = { t: 0 },
+      to = V3();
+    this.scene.add(m);
+    await gsap.to(o, {
+      t: 1,
+      duration: 0.78,
+      ease: 'power2.inOut',
+      onUpdate: () => {
+        // Beside the side panels the postcard opens a little right of the camera's own centre
+        const right = (this.middle() - (this.W - this.side) / 2) / this.H;
+        to.set(right * 2 * 5.4 * Math.tan((19 * PI) / 180), 0, -5.4);
+        this.cam.localToWorld(to);
+        m.position.lerpVectors(from, to, o.t);
+        m.position.y += Math.sin(o.t * PI) * 1.5;
+        m.scale.setScalar(0.35 + 0.65 * Math.min(1, o.t * 1.6));
+        m.quaternion.slerpQuaternions(
+          q0,
+          this.cam.quaternion.clone().multiply(face),
+          Math.min(1, o.t * 1.15),
+        );
+        m.rotateZ((1 - o.t) * 5);
+      },
+    });
+    this.scene.remove(m);
+    m.geometry.dispose();
+    gsap.to(b.scale, {
+      x: 0.01,
+      y: 0.01,
+      z: 0.01,
+      duration: 0.3,
+      delay: 0.5,
+      ease: 'back.in',
+      onComplete: () => this.drop(b),
+    });
+  }
+  // Takes a one-off model away for good
+  drop(m) {
+    this.scene.remove(m);
+    m.traverse(o => o.geometry?.dispose());
+  }
   life() {
     const rnd = seeded(9),
-      n = this.low ? 24 : 44,
+      n = this.low ? 26 : 56,
       SK = ['#f1c7a3', '#d9a06f', '#a8704a', '#7a4d33', '#e8b48c'],
       HR = ['#2a1d18', '#4b3022', '#15161a', '#8a5a33', '#b9b4ad'],
       TP = ['#c94f3f', '#2f7f86', '#e0b04a', '#40639c', '#f2efe8', '#7a5a8c', '#4e7a52', '#2c3640'],
       BT = ['#2b3a4d', '#4a4a4f', '#8a7355', '#1f2328', '#5d6f84'];
     const part = (g, cs) => {
-        const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 0.8 }), n);
-        for (let i = 0; i < n; i++) m.setColorAt(i, new THREE.Color(cs[(rnd() * cs.length) | 0]));
-        m.castShadow = true;
-        m.frustumCulled = false;
-        this.scene.add(m);
-        return m;
-      },
-      cap = (r, l, y) => new THREE.CapsuleGeometry(r, l, 4, 10).translate(0, y, 0);
-    const torso = new THREE.CapsuleGeometry(0.048, 0.085, 5, 12).scale(1.18, 1, 0.78).translate(0, 0.285, 0),
-      head = new THREE.SphereGeometry(0.043, 14, 12).scale(0.92, 1.12, 1).translate(0, 0.432, 0.004),
-      hair = new THREE.SphereGeometry(0.047, 14, 10, 0, 6.284, 0, 1.75)
-        .scale(0.95, 1.08, 1.04)
-        .rotateX(-0.35)
-        .translate(0, 0.441, -0.006);
+      const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 0.8 }), n);
+      for (let i = 0; i < n; i++) m.setColorAt(i, new THREE.Color(cs[(rnd() * cs.length) | 0]));
+      m.castShadow = true;
+      m.frustumCulled = false;
+      this.scene.add(m);
+      return m;
+    };
+    // Little townspeople with big heads, bending knees, shoes and bags
+    const torso = new THREE.CapsuleGeometry(0.056, 0.085, 5, 12).scale(1.12, 1, 0.8).translate(0, 0.29, 0),
+      head = new THREE.SphereGeometry(0.066, 16, 12).scale(0.95, 1.02, 0.96).translate(0, 0.452, 0.004),
+      hair = new THREE.SphereGeometry(0.071, 16, 10, 0, 6.284, 0, 1.7)
+        .scale(0.98, 1, 1.02)
+        .rotateX(-0.42)
+        .translate(0, 0.46, -0.006),
+      limb = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 8).translate(0, -l / 2, 0),
+      shoe = new THREE.SphereGeometry(0.03, 10, 8).scale(0.85, 0.6, 1.5).translate(0, -0.095, 0.016),
+      BG = ['#e04a30', '#e5a61f', '#1f9d8a', '#8a4f34', '#6a55c9'];
     this.pp = {
       torso: part(torso, TP),
-      hips: part(new THREE.CapsuleGeometry(0.042, 0.02, 4, 10).scale(1.1, 1, 0.8).translate(0, 0.205, 0), BT),
+      hips: part(new THREE.CapsuleGeometry(0.047, 0.02, 4, 10).scale(1.1, 1, 0.82).translate(0, 0.21, 0), BT),
       head: part(head, SK),
       hair: part(hair, HR),
-      legL: part(cap(0.021, 0.13, -0.09), BT),
-      legR: part(cap(0.021, 0.13, -0.09), BT),
-      armL: part(cap(0.0155, 0.1, -0.065), TP),
-      armR: part(cap(0.0155, 0.1, -0.065), TP),
+      bag: part(new RoundedBoxGeometry(0.1, 0.12, 0.055, 2, 0.02).translate(0, 0.3, -0.066), BG),
+      legL: part(limb(0.025, 0.07), BT),
+      legR: part(limb(0.025, 0.07), BT),
+      shinL: part(limb(0.021, 0.07), BT),
+      shinR: part(limb(0.021, 0.07), BT),
+      shoeL: part(shoe, ['#f6f2e8', '#2b3036', '#c94f3f']),
+      shoeR: part(shoe, ['#f6f2e8']),
+      armL: part(limb(0.018, 0.1), TP),
+      armR: part(limb(0.018, 0.1), TP),
     };
     for (const [a, b] of [
       ['legL', 'hips'],
       ['legR', 'hips'],
       ['armL', 'torso'],
       ['armR', 'torso'],
+      ['shinL', 'hips'],
+      ['shinR', 'hips'],
+      ['shoeR', 'shoeL'],
     ])
       this.pp[a].instanceColor.array.set(this.pp[b].instanceColor.array);
     this.fd = Array.from({ length: n }, (_, i) => ({
       sq: i % 3 > 0,
-      r: i % 3 ? 9.5 + rnd() * 0.2 : 3.95 + rnd() * 0.45,
-      a: rnd() * 6.28,
+      // the plaza ring, the square footpath, and a few along the beach
+      r: i % 3 ? (i % 11 === 1 ? 17 + rnd() * 0.5 : 9.4 + rnd() * 0.3) : 3.95 + rnd() * 0.5,
+      a: rnd() * (i % 3 ? 76 : 6.28),
+      bag: rnd() > 0.5 ? 1 : 0,
       v: (0.24 + rnd() * 0.2) * (rnd() > 0.5 ? 1 : -1),
       p: rnd() * 6,
       k: 0.92 + rnd() * 0.22,
     }));
-    this.boats = [];
-    for (let i = 0; i < 0; i++) {
+    // Little sailing boats circle the island
+    this.boats = ['#e04a30', '#f4b93e', '#6a55c9', '#fbf6ea'].map((c, i) => {
       const k = new Kit(),
-        c = ['#e8628f', '#f4b93e', '#35b5a5', '#ff7a4a', '#a98bf0'][i];
-      k.ball('#8a5a3c', 0.5, 0, 0, 0, { s: [0.7, 0.5, 1.5] })
-        .box('#a06a45', 0.6, 0.05, 1.2, 0, 0.14, 0)
-        .ball(c, 0.62, 0, 1.25, 0, { s: [0.8, 0.7, 1.35] })
-        .lantern('#ffc05a', 0, 0.1, 0.85, 1.4);
-      for (const s of [-1, 1]) k.cyl('#4b2b22', 0.015, 0.015, 0.9, s * 0.25, 0.55, 0, { n: 4 });
-      k.box(c, 0.04, 0.5, 0.5, 0, 1.3, -0.95);
+        sail = (w, h, x, color) => {
+          const s = new THREE.Shape();
+          s.moveTo(0, 0);
+          s.lineTo(w, 0);
+          s.lineTo(0, h);
+          k.add(new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: false }), color, 0, 0.62, x, {
+            r: [0, w > 0 ? -PI / 2 : -PI / 2, 0],
+          });
+        };
+      k.ball('#8a5a3c', 0.6, 0, 0.1, 0, { s: [0.62, 0.55, 1.6], n: 18 })
+        .box('#e9d3a6', 0.56, 0.05, 1.3, 0, 0.4, 0)
+        .cyl('#6b4433', 0.035, 0.045, 2.5, 0, 1.55, 0.04, { n: 8 });
+      sail(1.05, 1.95, 0.1, c);
+      sail(-0.85, 1.6, 0, '#fbf6ea');
       const m = k.build();
-      m.userData = {
-        r: 17 + i * 3.6,
-        y: 8.5 + i * 1.5,
-        v: (0.05 + i * 0.008) * (i % 2 ? -1 : 1),
-        a: i * 1.7,
-      };
+      m.scale.setScalar(1.35);
+      m.userData = { r: 25 + i * 3.4, y: -0.95, v: (0.035 - i * 0.004) * (i % 2 ? -1 : 1), a: i * 1.7 };
       this.scene.add(m);
-      this.boats.push(m);
-    }
+      return m;
+    });
     this.sl = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.17, 0.12, 0.32, 8),
       new THREE.MeshBasicMaterial({
@@ -630,15 +798,7 @@ export class World {
     this.scene.add(this.sl);
   }
   fx() {
-    const g = new THREE.CylinderGeometry(0.17, 0.17, 0.05, 18);
-    this.coinMat = new THREE.MeshStandardMaterial({
-      color: '#ffc94d',
-      metalness: 0.85,
-      roughness: 0.25,
-      emissive: '#7a4200',
-      emissiveIntensity: 0.5,
-    });
-    this.coinG = g;
+    [this.noteG, this.noteM] = note();
     this.puffG = new THREE.SphereGeometry(0.13, 10, 8);
     this.puffM = new THREE.MeshStandardMaterial({
       color: '#9fb4bb',
@@ -660,13 +820,89 @@ export class World {
     this.beam.position.y = TOP + 0.015;
     this.scene.add(this.beam);
   }
+  // Every space a piece crosses lights up in its colour, then fades once it has arrived
+  light(i, color) {
+    const p = pose(i),
+      m = new THREE.Mesh(
+        (this.litG ??= new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2)),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false }),
+      );
+    m.position.set(p.x, TOP + 0.022, p.z);
+    m.rotation.y = p.ry;
+    m.scale.set(p.corner ? 4 : TW - 0.09, 1, 4);
+    this.scene.add(m);
+    (this.trail ??= []).push(m);
+    gsap.to(m.material, { opacity: 0.5, duration: 0.14 });
+  }
+  dim() {
+    this.trail?.splice(0).forEach((m, i, l) =>
+      gsap.to(m.material, {
+        opacity: 0,
+        duration: 0.5,
+        delay: 0.25 + ((i + 1) / l.length) * 0.35,
+        onComplete: () => {
+          this.scene.remove(m);
+          m.material.dispose();
+        },
+      }),
+    );
+  }
+  // The number of steps still to go, floating over the piece that is moving
+  count(n, color) {
+    if (!this.steps) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const map = new THREE.CanvasTexture(c);
+      map.colorSpace = THREE.SRGBColorSpace;
+      this.steps = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, toneMapped: false }),
+      );
+      this.steps.renderOrder = 9;
+      this.scene.add(this.steps);
+    }
+    this.steps.visible = n > 0;
+    if (!n) return;
+    const { map } = this.steps.material,
+      x = map.image.getContext('2d');
+    x.clearRect(0, 0, 128, 128);
+    x.fillStyle = '#fbf6ea';
+    x.beginPath();
+    x.arc(64, 64, 60, 0, 7);
+    x.fill();
+    x.fillStyle = color;
+    x.beginPath();
+    x.arc(64, 64, 51, 0, 7);
+    x.fill();
+    x.fillStyle = '#fff';
+    x.font = '64px "Bagel Fat One"';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(n, 64, 68);
+    map.needsUpdate = true;
+    gsap.fromTo(this.steps.scale, { x: 1.15, y: 1.15 }, { x: 0.85, y: 0.85, duration: 0.2 });
+  }
+  // The dice are held here, above and just inside the piece that is about to throw
+  hand(id) {
+    return local(this.tokens[id].pos, 0, -1.1, 3.1);
+  }
+  grab(id) {
+    this.aim(id);
+    mood(this.tokens[id].g, 'shake', this.t);
+    this.dice.hold(() => this.hand(id));
+  }
+  // Looks over the thrower's shoulder, with the plaza ahead
+  aim(id) {
+    const i = this.tokens[id].pos,
+      p = local(i, 0, -3.6, 1.7);
+    this.shot({ x: p.x, y: p.y, z: p.z, d: 15 * this.fit, az: pose(i).az, el: 0.42 }, 4.5);
+  }
   coins(a, b, n = 9, each) {
     return Promise.all(
       Array.from(
         { length: n },
         (_, i) =>
           new Promise(res => {
-            const m = new THREE.Mesh(this.coinG, this.coinMat);
+            const m = new THREE.Mesh(this.noteG, this.noteM);
             m.castShadow = true;
             m.position.copy(a);
             m.scale.setScalar(0.01);
@@ -676,7 +912,8 @@ export class World {
               sz = (Math.random() - 0.5) * 1.4,
               h = 2.2 + Math.random() * 1.2;
             gsap.to(m.scale, { x: 1, y: 1, z: 1, duration: 0.2, delay: i * 0.05 });
-            gsap.to(m.rotation, { x: 9 + i, z: 7, duration: 0.95, delay: i * 0.05 });
+            m.rotation.set(Math.random() * 3, Math.random() * 6, 0);
+            gsap.to(m.rotation, { x: 5 + i * 0.6, y: '+=4', z: 2, duration: 0.95, delay: i * 0.05 });
             gsap.to(o, {
               t: 1,
               duration: 0.85,
@@ -755,26 +992,34 @@ export class World {
       });
     }
   }
-  portrait(type, color) {
-    const key = type + color;
+  // A picture of a character for the interface: the whole figure, or just the face for small circles
+  portrait(type, color, bust) {
+    const key = type + color + (bust ? '!' : '');
     this.pc ??= {};
     if (this.pc[key]) return this.pc[key];
     const r = (this.pr ??= (() => {
         const q = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-        q.setSize(160, 160);
+        q.setSize(256, 256);
         q.toneMapping = THREE.NeutralToneMapping;
+        q.toneMappingExposure = 1.08;
         return q;
       })()),
       s = new THREE.Scene(),
       c = new THREE.PerspectiveCamera(28, 1, 0.1, 20),
       g = makeToken(type, color),
-      l = new THREE.DirectionalLight('#fff4e0', 3.2);
+      l = new THREE.DirectionalLight('#fff4e0', 2.6),
+      rim = new THREE.DirectionalLight('#bfe6ff', 1.6),
+      [y, d] = bust ? g.userData.traits.bust : [0.78, 3.75];
     g.userData.ring.visible = false;
-    g.rotation.y = 0.45;
+    g.userData.seed = 1;
+    mood(g, bust ? 'idle' : 'ready', 0);
+    for (let i = 0; i < 40; i++) animate(g, 0.1 + i * 0.001, 0.05);
+    g.rotation.y = 0.32;
     l.position.set(2, 4, 5);
-    s.add(g, l, new THREE.HemisphereLight('#dff0ff', '#b9a890', 1.9));
-    c.position.set(0, 1.15, 3.5);
-    c.lookAt(0, 0.68, 0);
+    rim.position.set(-4, 3, -3);
+    s.add(g, l, rim, new THREE.HemisphereLight('#eef7ff', '#c9b79a', 2));
+    c.position.set(0, y + 0.22, d);
+    c.lookAt(0, y, 0);
     r.render(s, c);
     g.traverse(o => o.geometry?.dispose());
     return (this.pc[key] = r.domElement.toDataURL());
@@ -791,6 +1036,8 @@ export class World {
   sold() {}
   jail(id, on) {
     this.cages ??= {};
+    const tk = this.tokens[id];
+    if (tk) mood(tk.g, on ? 'jail' : 'idle', this.t);
     if (!on) {
       const c = this.cages[id];
       if (c) {
@@ -806,8 +1053,12 @@ export class World {
     }
     if (this.cages[id]) return this.cages[id].position.copy(this.seat(id));
     const c = (this.cages[id] = cage());
-    c.scale.setScalar(this.tokens.filter(t => t.pos === this.tokens[id].pos).length > 1 ? 0.8 : 1);
-    c.position.copy(this.seat(id));
+    // Cellmates move along, and everyone's cage shrinks to fit
+    const tight = this.tokens.filter(t => !t.gone && t.pos === tk.pos).length > 1 ? 0.8 : 1;
+    for (const k in this.cages) {
+      this.cages[k].scale.setScalar(tight);
+      this.cages[k].position.copy(this.seat(+k));
+    }
     c.rotation.y = pose(this.tokens[id].pos).ry;
     this.scene.add(c);
   }
@@ -830,7 +1081,7 @@ export class World {
     const k = Math.min(n, 6),
       col = slot % 3,
       row = (slot / 3) | 0,
-      w = c ? 1.15 : 0.88;
+      w = c ? 1.36 : 0.88;
     return local(i, (col - (Math.min(k, 3) - 1) / 2) * w, (c ? -0.75 : -0.78) + row * 1.05);
   }
   seat(id) {
@@ -845,18 +1096,33 @@ export class World {
     Object.keys(this.build).forEach(i => this.clearBuild(i));
     Object.values(this.owners).forEach(o => this.scene.remove(o));
     this.owners = {};
-    this.tokens = ps.map(p => ({ g: makeToken(p.token, p.color), pos: p.pos, id: p.id, gone: p.out }));
+    this.tokens = ps.map(p => ({
+      g: makeToken(p.token, p.color),
+      pos: p.pos,
+      id: p.id,
+      gone: p.out,
+      color: p.color,
+    }));
     this.tokens.forEach(t => {
       this.scene.add(t.g);
       t.g.visible = !t.gone;
     });
     this.shuffle(true);
   }
+  // At rest a piece turns three quarters towards the player instead of showing its back
+  rest(i) {
+    const p = pose(i),
+      d = p.ry + PI / 2 - p.az;
+    return p.az + Math.atan2(Math.sin(d), Math.cos(d)) * 0.38;
+  }
   shuffle(now) {
     this.tokens.forEach((t, id) => {
       if (t.gone || t.busy) return;
       const p = this.seat(id),
-        ry = pose(t.pos).ry + PI / 2;
+        c = t.g.rotation.y,
+        want = this.rest(t.pos),
+        ry = now ? want : c + Math.atan2(Math.sin(want - c), Math.cos(want - c));
+      gsap.to(t.g.rotation, { y: ry, duration: now ? 0 : 0.4, overwrite: true });
       if (now) {
         t.g.position.copy(p);
         t.g.rotation.y = ry;
@@ -866,9 +1132,12 @@ export class World {
   async hop(id, steps, tick) {
     const t = this.tokens[id],
       dir = Math.sign(steps),
+      n0 = Math.abs(steps),
       inner = t.g.userData.inner;
     t.busy = true;
-    const n = Math.abs(steps),
+    mood(t.g, 'walk', this.t);
+    if (n0 <= 12) this.light((t.pos + N) % N, t.color);
+    const n = n0,
       dur = n > 12 ? 0.13 : 0.27;
     for (let s = 1; s <= n; s++) {
       t.pos = (t.pos + dir + N) % N;
@@ -879,7 +1148,10 @@ export class World {
       let ry = pose(t.pos).ry + PI / 2 - (dir < 0 ? PI : 0);
       const c = t.g.rotation.y;
       ry = c + Math.atan2(Math.sin(ry - c), Math.cos(ry - c));
-      this.follow(t.pos, n > 12 ? 22 : 18);
+      if (n <= 12) this.light(t.pos, t.color);
+      if (n > 12) this.follow(t.pos, 22);
+      else this.chase(t.pos, dir);
+      this.count(n - s + 1, t.color);
       gsap.to(t.g.rotation, { y: ry, duration: dur });
       gsap.fromTo(
         inner.scale,
@@ -892,7 +1164,9 @@ export class World {
         ease: 'sine.inOut',
         onUpdate: () => {
           t.g.position.lerpVectors(a, p, o.t);
-          t.g.position.y += Math.sin(o.t * PI) * 0.75;
+          t.g.position.y += Math.sin(o.t * PI) * (n > 12 ? 0.5 : 0.95);
+          inner.rotation.x = Math.sin(o.t * PI * 2) * 0.2;
+          this.steps.position.copy(t.g.position).y += 2.15;
         },
       });
       tick?.(s, n);
@@ -901,29 +1175,118 @@ export class World {
         gsap.fromTo(m.position, { y: -0.07 }, { y: 0, duration: 0.35, ease: 'back.out(4)' });
       }
     }
+    this.count(0);
+    inner.rotation.x = 0;
     inner.scale.setScalar(1.12);
     gsap.fromTo(
       inner.scale,
       { x: 1.35, y: 0.8, z: 1.35 },
       { x: 1.12, y: 1.12, z: 1.12, duration: 0.5, ease: 'elastic.out(1.1,.45)' },
     );
+    this.dim();
+    mood(t.g, 'idle', this.t);
     this.puff(t.g.position, 8, 0.8);
     if (dir < 0) t.g.rotation.y = pose(t.pos).ry + PI / 2;
     this.shuffle();
   }
+  // The prison helicopter hooks the piece, flies it over the city and sets it down
   async drift(id, to) {
-    const t = this.tokens[id];
+    const t = this.tokens[id],
+      h = helicopter(),
+      a = t.g.position.clone(),
+      o = { k: 0 };
     t.busy = true;
-    await gsap.to(t.g.position, { y: 5, duration: 0.7, ease: 'power2.in' });
+    h.scale.setScalar(1.15);
+    this.scene.add(h);
+    this.heli = h;
+    const hang = 3.5;
+    h.position.set(a.x * 1.7, 13, a.z * 1.7);
+    h.rotation.y = pose(t.pos).ry + PI;
+    this.close(t.pos);
+    this.goal.y = 2.6;
+    this.goal.d *= 1.15;
+    mood(t.g, 'sad', this.t);
+    await gsap.to(h.position, { x: a.x, y: a.y + hang, z: a.z, duration: 0.95, ease: 'power2.out' });
+    mood(t.g, 'cheer', this.t);
     t.pos = to;
-    this.follow(to, 17);
     t.busy = false;
-    const p = this.seat(id);
-    await gsap.to(t.g.position, { x: p.x, z: p.z, duration: 1, ease: 'power2.inOut' });
-    await gsap.to(t.g.position, { y: p.y, duration: 0.5, ease: 'bounce.out' });
-    t.g.rotation.y = pose(to).ry + PI / 2;
-    this.puff(p);
+    const b = this.seat(id);
+    t.busy = true;
+    const mid = V3((a.x + b.x) * 0.32, 8.5, (a.z + b.z) * 0.32),
+      way = new THREE.CatmullRomCurve3([a, a.clone().add(V3(0, 3.2, 0)), mid, b.clone().add(V3(0, 3, 0)), b]),
+      ry = Math.atan2(b.x - a.x, b.z - a.z);
+    this.track = () => t.g.position;
+    this.shot({ d: 15 * this.fit, az: pose(to).az - 0.5, el: 0.42 }, 3.2);
+    gsap.to(h.rotation, { y: ry, duration: 0.5 });
+    await gsap.to(o, {
+      k: 1,
+      duration: 1.9,
+      ease: 'power1.inOut',
+      onUpdate: () => {
+        way.getPoint(o.k, t.g.position);
+        const sw = Math.sin(o.k * 14) * 0.16 * Math.sin(o.k * PI);
+        t.g.rotation.z = sw;
+        h.position.set(t.g.position.x + sw, t.g.position.y + hang, t.g.position.z);
+        h.rotation.x = Math.sin(o.k * PI) * 0.2;
+      },
+    });
+    this.track = null;
+    t.g.rotation.set(0, this.rest(to), 0);
+    t.busy = false;
+    mood(t.g, 'jail', this.t);
+    this.puff(b);
+    gsap.to(h.position, {
+      y: 16,
+      x: b.x * 1.8,
+      z: b.z * 1.8,
+      duration: 1.3,
+      ease: 'power2.in',
+      onComplete: () => {
+        this.drop(h);
+        if (this.heli === h) this.heli = null;
+      },
+    });
     this.shuffle();
+  }
+  // Vacation: a lounger and a parasol unfold, shades go on, and the piece lies back for a moment
+  async holiday(id) {
+    const t = this.tokens[id],
+      L0 = lounger(t.color),
+      p = t.g.position.clone(),
+      ry = pose(t.pos).az,
+      { inner } = t.g.userData;
+    L0.position.copy(p);
+    L0.rotation.y = ry;
+    L0.scale.setScalar(0.001);
+    this.scene.add(L0);
+    t.busy = true;
+    const c = local(t.pos, 0, 0.1, 1.2);
+    this.shot({ x: c.x, y: c.y, z: c.z, d: 10.5 * this.fit, az: ry + 0.35, el: 0.4 }, 3.4);
+    gsap.to(L0.scale, { x: 1.1, y: 1.1, z: 1.1, duration: 0.55, ease: 'back.out(1.7)' });
+    this.confetti(p.clone().add(V3(0, 1.4, 0)), 36);
+    mood(t.g, 'sun', this.t);
+    const turn = t.g.rotation.y;
+    gsap.to(t.g.rotation, { y: turn + Math.atan2(Math.sin(ry - turn), Math.cos(ry - turn)), duration: 0.4 });
+    gsap.to(t.g.position, { y: p.y + 0.42, duration: 0.4, ease: 'back.out(2)' });
+    gsap.to(inner.rotation, { x: -0.95, duration: 0.5, ease: 'back.out(1.4)' });
+    await gsap.to({}, { duration: calm ? 0.6 : 2 });
+    mood(t.g, 'cheer', this.t, 0.9);
+    t.g.userData.base = 'idle';
+    gsap.to(inner.rotation, { x: 0, duration: 0.35 });
+    gsap.to(t.g.position, { y: p.y, duration: 0.35 });
+    gsap.to(L0.scale, {
+      x: 0.001,
+      y: 0.001,
+      z: 0.001,
+      duration: 0.3,
+      ease: 'back.in',
+      onComplete: () => this.drop(L0),
+    });
+    t.busy = false;
+    this.shuffle();
+  }
+  mood(id, name, secs) {
+    if (this.tokens[id]) mood(this.tokens[id].g, name, this.t, secs);
   }
   leave(id) {
     const t = this.tokens[id];
@@ -977,6 +1340,49 @@ export class World {
     g.position.copy(p);
     g.rotation.y = pose(i).ry;
     return g;
+  }
+  // A delivery crate drops on the lot, rattles, and bursts to show what was bought
+  async deliver(i, color, open) {
+    const c = crate(2.4, 2.1, 1.8, color),
+      p = local(i, 0, -3.15, 0.32);
+    c.position.copy(p);
+    c.rotation.y = pose(i).ry;
+    this.scene.add(c);
+    await gsap.from(c.position, { y: 11, duration: 0.55, ease: 'power2.in' });
+    this.shake = 0.3;
+    this.puff(p, 16, 1.9);
+    await gsap
+      .timeline()
+      .to(c.scale, { x: 1.1, y: 0.82, z: 1.1, duration: 0.08 })
+      .to(c.scale, { x: 1, y: 1, z: 1, duration: 0.28, ease: 'back.out(3)' })
+      .to(c.rotation, { z: 0.05, duration: 0.045, yoyo: true, repeat: 7 }, '+=0.06')
+      .to(c.rotation, { z: 0, duration: 0.03 });
+    open?.();
+    this.shake = 0.22;
+    this.puff(p.clone().add(V3(0, 0.8, 0)), 14, 1.6);
+    this.confetti(p.clone().add(V3(0, 1.4, 0)), 46);
+    c.children.forEach((m, j) => {
+      const [x, y, z] = m.userData.out;
+      gsap.to(m.position, {
+        x: m.position.x + x * 2.3,
+        z: m.position.z + z * 2.3 + (y === 1 ? -1.4 : 0),
+        duration: 0.75,
+        ease: 'power2.out',
+      });
+      gsap.to(m.position, {
+        keyframes: [
+          { y: '+=' + (y * 2.6 + 0.3), duration: 0.28, ease: 'power2.out' },
+          { y: 0.05, duration: 0.45, ease: 'power2.in' },
+        ],
+      });
+      gsap.to(m.rotation, {
+        x: m.rotation.x + z * 1.6 - (y === 1 ? 3 : 0),
+        z: m.rotation.z - x * 1.6 + j * 0.3,
+        duration: 0.75,
+      });
+      gsap.to(m.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.3, delay: 0.62, ease: 'power2.in' });
+    });
+    gsap.delayedCall(1, () => this.drop(c));
   }
   async setBuild(i, level, owner, animate) {
     const was = this.build[i]?.userData.level ?? 0;
@@ -1042,6 +1448,81 @@ export class World {
     gsap.killTweensOf(this.beam.material);
     gsap.fromTo(this.beam.material, { opacity: 0.55 }, { opacity: 0.14, duration: 1.1 });
   }
+  // Two jets fly between the airports, and two balloons drift over the city
+  air() {
+    this.jets = (this.low ? ['#e04a30'] : ['#e04a30', '#6a55c9']).map((c, i) => {
+      const m = makeJet(c);
+      m.scale.setScalar(0.92);
+      this.scene.add(m);
+      return { m, from: i * 2, p: i * 9, path: null };
+    });
+    this.ports = [5, 15, 25, 35];
+    this.balloons = [balloon('#e04a30', '#ffe2a6'), balloon('#1f9d8a', '#fff6e4')].map((m, i) => {
+      m.scale.setScalar(0.62);
+      m.userData.a = i * PI;
+      this.scene.add(m);
+      return m;
+    });
+  }
+  // Roll along the runway, lift off, cross the city and land at the next airport
+  fly(t, dt) {
+    this.heli?.userData.spin(t);
+    this.balloons.forEach((b, i) => {
+      b.userData.a += dt * 0.03;
+      b.position.set(
+        Math.sin(b.userData.a) * (6.8 - i),
+        6.4 + i * 1.3 + Math.sin(t * 0.4 + i * 2) * 0.35,
+        Math.cos(b.userData.a) * (6.8 - i),
+      );
+    });
+    for (const j of this.jets) {
+      if (!j.path) {
+        const a = this.ports[j.from],
+          b = this.ports[(j.from + 1) % 4],
+          R = (i, x, y) => local(i, x, -2.62, y);
+        j.path = new THREE.CatmullRomCurve3([
+          R(a, -1.1, 0.5),
+          R(a, 0.4, 0.5),
+          R(a, 2.6, 1.3),
+          R(a, 6, 4.1),
+          local(a, 9.4, -5.6, 5.3),
+          local(b, -9.4, -5.6, 5.3),
+          R(b, -6, 4.1),
+          R(b, -2.6, 1.3),
+          R(b, -0.4, 0.5),
+          R(b, 1.1, 0.5),
+        ]);
+        j.len = j.path.getLength();
+      }
+      j.p += dt;
+      const wait = 5,
+        dur = 13;
+      if (j.p > wait + dur) {
+        j.p = 0;
+        j.from = (j.from + 1) % 4;
+        j.path = null;
+        continue;
+      }
+      let k = Math.max(0, (j.p - wait) / dur);
+      // eases away from and back to a standstill
+      k =
+        k < 0.18
+          ? (k * k) / 0.2952
+          : k > 0.82
+            ? 1 - ((1 - k) * (1 - k)) / 0.2952
+            : 0.10975 + ((k - 0.18) / 0.64) * 0.7805;
+      const p = j.path.getPointAt(k),
+        q = j.path.getPointAt(Math.min(1, k + 0.012)),
+        e = j.path.getPointAt(Math.min(1, k + 0.05));
+      if (k < 0.985) {
+        j.m.position.copy(p);
+        j.m.lookAt(q);
+        const h1 = Math.atan2(q.x - p.x, q.z - p.z),
+          h2 = Math.atan2(e.x - q.x, e.z - q.z);
+        j.m.rotateZ(Math.max(-0.6, Math.min(0.6, -Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1)) * 1.6)));
+      } else j.m.position.copy(p);
+    }
+  }
   shot(g, rate = 2.6) {
     Object.assign(this.goal, g);
     if (g.az != null)
@@ -1050,16 +1531,31 @@ export class World {
     this.orbit = 0;
     Object.assign(this.user, { az: 0, el: 0, d: 1 });
   }
-  follow(i, d = 18) {
-    const p = local(i, 0.6, -1.7, 1);
-    this.shot({ x: p.x, y: p.y, z: p.z, d: d * this.fit, az: pose(i).az - 0.22, el: 0.56 }, 3);
+  follow(i, d = 16.5) {
+    // A tall screen looks further into the city, or half of it would be sea
+    const p = local(i, 0.6, this.fit > 1.2 ? -4.2 : -1.9, 1.2);
+    this.shot({ x: p.x, y: p.y, z: p.z, d: d * this.fit, az: pose(i).az - 0.3, el: 0.44 }, 3);
+  }
+  // Low and close behind a moving piece, looking a little way ahead of it
+  chase(i, dir) {
+    const p = local(i, 1.2 * dir, -1.3, 1.1);
+    this.shot({ x: p.x, y: p.y, z: p.z, d: 12.6 * this.fit, az: pose(i).az - 0.42 * dir, el: 0.33 }, 3.6);
   }
   close(i) {
     const p = local(i, this.fit > 1.2 ? 0 : 1.6, -2.3, 1.15);
     this.shot({ x: p.x, y: p.y, z: p.z, d: 14 * this.fit, az: pose(i).az + 0.16, el: 0.46 }, 2.8);
   }
+  // Street level, square on to a property, with its own strip of board in front
+  arrive(i) {
+    const tall = this.fit > 1.2,
+      p = local(i, tall ? 0 : 1.15, -2.5, tall ? 0.6 : 1.35);
+    this.shot(
+      { x: p.x, y: p.y, z: p.z, d: (tall ? 10.2 : 11) * this.fit, az: pose(i).az + 0.05, el: 0.235 },
+      3.6,
+    );
+  }
   plaza() {
-    this.shot({ x: 0, y: 0.3, z: 0, d: 12.5 * this.fit, az: this.now.az + 0.35, el: 0.95 }, 4.5);
+    this.shot({ x: 0, y: 0.3, z: 0, d: 12.5 * this.fit, az: this.now.az + 0.12, el: 0.98 }, 3.6);
   }
   overview() {
     this.shot(
@@ -1134,9 +1630,10 @@ export class World {
     this.fxc.addPass(new RenderPass(this.scene, this.cam));
     this.ao = new ContactPass(this.scene, this.cam, () => [this.dome, this.beam, this.sl, ...this.clouds]);
     this.fxc.addPass(this.ao);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.3, 0.55, 1.2);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.22, 0.45, 1.35);
     this.fxc.addPass(this.bloom);
     this.fxc.addPass(new OutputPass());
+    this.blurU = { value: 0 };
     this.lens = [
       [1, 0],
       [0, 1],
@@ -1148,13 +1645,183 @@ export class World {
           dir: { value: new THREE.Vector2(x, y) },
           amt: { value: 1 },
           fin: { value: y },
+          full: this.blurU,
         },
         vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
-        fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse;uniform vec2 px,dir;uniform float amt,fin;void main(){float k=smoothstep(.27,.55,abs(u.y-.47))*amt;vec4 c=vec4(0.);float w=0.;for(int i=-6;i<=6;i++){float g=exp(-float(i*i)/14.);c+=texture2D(tDiffuse,u+dir*px*float(i)*k*1.15)*g;w+=g;}c/=w;if(fin>.5){vec2 q=u-.5;float l=dot(c.rgb,vec3(.3,.59,.11));c.rgb=mix(vec3(l),c.rgb,1.1);}gl_FragColor=c;}`,
+        fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse;uniform vec2 px,dir;uniform float amt,fin,full;void main(){float k=max(smoothstep(.27,.55,abs(u.y-.47))*amt,full*2.4);vec4 c=vec4(0.);float w=0.;for(int i=-6;i<=6;i++){float g=exp(-float(i*i)/14.);c+=texture2D(tDiffuse,u+dir*px*float(i)*k*1.15)*g;w+=g;}c/=w;if(fin>.5){vec2 q=u-.5;float l=dot(c.rgb,vec3(.3,.59,.11));c.rgb=mix(vec3(l),c.rgb,1.1);}gl_FragColor=c;}`,
       });
+      // ShaderPass copies its uniforms, so the shared one goes in afterwards
+      p.uniforms.full = this.blurU;
       this.fxc.addPass(p);
       return p;
     });
+  }
+  // Puts the whole world out of focus while a card or the dice have the stage
+  focus(on, secs = 0.3) {
+    if (this.blurU) gsap.to(this.blurU, { value: on ? 0 : 1, duration: secs, overwrite: true });
+    // Phones skip the lens passes, so the world dims there instead
+    else document.body.classList.toggle('dim', !on);
+  }
+  // A second small stage in front of the world, always sharp: the dice come up to it to be read
+  stageFront() {
+    const s = new THREE.Scene(),
+      cam = new THREE.PerspectiveCamera(30, 1, 0.5, 60),
+      key = new THREE.DirectionalLight('#fff6e6', 2.5),
+      dice = [0, 1].map(() => {
+        const d = this.dice.make(),
+          g = new THREE.Group(),
+          rim = new THREE.Mesh(
+            new RoundedBoxGeometry(1.13, 1.13, 1.13, 4, 0.18),
+            new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.BackSide, toneMapped: false }),
+          );
+        d.userData.face.add(rim);
+        g.add(d);
+        g.userData = { face: d.userData.face, rim };
+        s.add(g);
+        return g;
+      });
+    cam.position.z = 14;
+    key.position.set(-2, 4, 6);
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const x = c.getContext('2d');
+    x.translate(256, 256);
+    for (const [r0, r1, n, col] of [
+      [250, 190, 18, '#ffffff'],
+      [236, 178, 18, '#ffc21f'],
+      [190, 148, 18, '#ffde59'],
+    ]) {
+      x.fillStyle = col;
+      x.beginPath();
+      for (let i = 0; i < n * 2; i++)
+        x.lineTo(Math.sin((i * PI) / n) * (i % 2 ? r1 : r0), Math.cos((i * PI) / n) * (i % 2 ? r1 : r0));
+      x.fill();
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const burst = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false }),
+    );
+    burst.position.z = -2;
+    const shade = new THREE.Mesh(
+      new THREE.PlaneGeometry(60, 60),
+      new THREE.MeshBasicMaterial({ color: '#0b1d27', transparent: true, opacity: 0 }),
+    );
+    shade.position.z = -4;
+    s.add(shade, burst, key, new THREE.HemisphereLight('#ffffff', '#cbbfa8', 2.1));
+    this.front = { s, cam, dice, burst, shade, on: false };
+    if (!this.low) {
+      const rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType });
+      this.front.rt = rt;
+      const q = new THREE.Mesh(
+        new THREE.PlaneGeometry(2, 2),
+        new THREE.ShaderMaterial({
+          uniforms: { t: { value: rt.texture } },
+          transparent: true,
+          depthTest: false,
+          vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+          fragmentShader:
+            'varying vec2 u;uniform sampler2D t;void main(){vec4 c=texture2D(t,u);gl_FragColor=vec4(c.rgb/max(c.a,1e-3),c.a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+        }),
+      );
+      this.front.quad = new THREE.Scene().add(q);
+    }
+    this.sizeFront();
+  }
+  middle() {
+    const r = document.querySelector('.stage')?.getBoundingClientRect();
+    return r?.width ? r.left + r.width / 2 : this.W / 2;
+  }
+  sizeFront() {
+    const f = this.front;
+    if (!f) return;
+    f.cam.aspect = this.W / this.H;
+    // Centred on the open part of the screen, where the total is written
+    const mid = this.middle() - this.W / 2;
+    mid ? f.cam.setViewOffset(this.W, this.H, -mid, 0, this.W, this.H) : f.cam.clearViewOffset();
+    f.cam.updateProjectionMatrix();
+    f.rt?.setSize(this.W * this.r.getPixelRatio(), this.H * this.r.getPixelRatio());
+  }
+  // Lifts both dice off the plaza to the camera, square on, so everyone reads the same numbers
+  async reveal(vals) {
+    if (calm || !this.dice.dice[0].visible) return;
+    if (!this.front) this.stageFront();
+    const f = this.front,
+      Z = new THREE.Vector3(0, 0, 1),
+      inv = this.cam.quaternion.clone().invert(),
+      double = vals[0] === vals[1],
+      room = 14 * 2 * Math.tan(PI / 12) * Math.min(1.2, (this.W - this.side) / this.H),
+      size = Math.min(1.9, room * 0.34);
+    this.sizeFront();
+    f.on = true;
+    f.burst.visible = double;
+    f.burst.scale.setScalar(0.01);
+    if (double) {
+      gsap.to(f.burst.scale, {
+        x: 8.6 * size * 0.56,
+        y: 8.6 * size * 0.56,
+        duration: 0.5,
+        delay: 0.3,
+        ease: 'back.out(1.6)',
+      });
+      gsap.fromTo(f.burst.rotation, { z: -0.7 }, { z: 0.35, duration: 2.2, ease: 'power2.out' });
+    }
+    // The dice share the phone's canvas, so there the shade sits behind them in the scene
+    if (this.blurU) this.focus(false, 0.35);
+    else gsap.to(f.shade.material, { opacity: 0.5, duration: 0.3 });
+    await Promise.all(
+      f.dice.map((g, i) => {
+        const d = this.dice.dice[i],
+          { face } = g.userData,
+          at = d.position.clone().project(this.cam).unproject(f.cam);
+        at.sub(f.cam.position).multiplyScalar(-14 / at.z || 1);
+        const n = this.dice.axis(vals[i]);
+        g.children[0].scale.setScalar(1);
+        face.quaternion.identity();
+        const q0 = inv.clone().multiply(d.quaternion).multiply(d.userData.face.quaternion),
+          q1 = new THREE.Quaternion().setFromUnitVectors(n.clone().applyQuaternion(q0), Z).multiply(q0),
+          u = V3(n.y, n.z, n.x).applyQuaternion(q1),
+          a = Math.atan2(u.y, u.x),
+          fix = Math.round(a / (PI / 2)) * (PI / 2) - a + (i ? -0.07 : 0.07),
+          o = { t: 0 },
+          to = V3((i ? 1 : -1) * size * 0.66, size * 0.22, 0),
+          s0 = size * 0.42;
+        q1.premultiply(new THREE.Quaternion().setFromAxisAngle(Z, fix));
+        // A slight turn keeps a second face in view, so it still reads as a cube
+        q1.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, i ? -0.2 : 0.2, 0)));
+        d.visible = false;
+        g.visible = true;
+        const from = V3(
+          Math.max(-6, Math.min(6, at.x + f.cam.position.x)),
+          Math.max(-3.5, Math.min(3.5, at.y)),
+          0,
+        );
+        return gsap.to(o, {
+          t: 1,
+          duration: 0.46,
+          delay: i * 0.05,
+          ease: 'back.out(1.35)',
+          onUpdate: () => {
+            const k = Math.min(1, o.t);
+            g.position.lerpVectors(from, to, o.t);
+            g.position.y += Math.sin(k * PI) * 0.7;
+            g.quaternion.slerpQuaternions(q0, q1, k);
+            g.scale.setScalar(s0 + (size - s0) * o.t);
+          },
+        });
+      }),
+    );
+  }
+  unreveal() {
+    const f = this.front;
+    if (!f?.on) return;
+    this.focus(true, 0.3);
+    gsap.to(f.shade.material, { opacity: 0, duration: 0.2 });
+    f.dice.forEach(g =>
+      gsap.to(g.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.22, ease: 'back.in(1.6)' }),
+    );
+    gsap.to(f.burst.scale, { x: 0.01, y: 0.01, duration: 0.2, onComplete: () => (f.on = false) });
   }
   resize() {
     const w = (this.W = this.box.clientWidth || innerWidth),
@@ -1165,12 +1832,14 @@ export class World {
     this.fxc?.setPixelRatio(pr);
     this.fxc?.setSize(w, h);
     this.lens?.forEach(p => p.uniforms.px.value.set(1 / w, 1 / h));
-    const side = this.hud && w > 900 ? 340 : 0,
+    const lying = h <= 520 && w > h,
+      side = (this.side = !this.hud ? 0 : lying ? 248 : w > 900 ? 340 : 0),
       a = (w - side) / h;
     this.cam.aspect = w / h;
     this.fit = Math.max(1, Math.min(2.1, 1.45 / a));
     side ? this.cam.setViewOffset(w, h, side / 2, 0, w, h) : this.cam.clearViewOffset();
     this.cam.updateProjectionMatrix();
+    this.sizeFront();
   }
   // Drops picture detail in steps if a computer cannot keep up, and never the game itself
   pace(dt) {
@@ -1190,9 +1859,15 @@ export class World {
     this.clock = n;
     this.pace(dt);
     const t = (this.t += dt);
-    this.u.t.value = t;
+    this.u.t.value = this.water.t.value = t;
+    this.dice.tick(t);
     this.frames = (this.frames || 0) + 1;
+    if (this.low) this.r.shadowMap.needsUpdate = this.frames % 2 === 1;
     if (this.orbit) this.goal.az += this.orbit * dt;
+    if (this.track) {
+      const p = this.track();
+      Object.assign(this.goal, { x: p.x, y: p.y + 1.4, z: p.z });
+    }
     const k = 1 - Math.exp(-this.rate * dt),
       c = this.now,
       g = this.goal;
@@ -1234,12 +1909,14 @@ export class World {
     this.boats.forEach((b, i) => {
       const u = b.userData;
       u.a += u.v * dt;
-      b.position.set(Math.sin(u.a) * u.r, u.y + Math.sin(t + i) * 0.2, Math.cos(u.a) * u.r);
+      b.position.set(Math.sin(u.a) * u.r, u.y + Math.sin(t + i) * 0.07, Math.cos(u.a) * u.r);
       b.rotation.set(0, u.a + (u.v > 0 ? PI / 2 : -PI / 2), Math.sin(t * 0.8 + i) * 0.05);
     });
     const m = (this._m ??= new THREE.Object3D()),
       root = (this._rt ??= new THREE.Matrix4()),
       T = (this._tm ??= new THREE.Matrix4()),
+      leg = (this._lg ??= new THREE.Matrix4()),
+      eul = (this._eu ??= new THREE.Euler()),
       one = V3(1, 1, 1),
       q0 = (this._q ??= new THREE.Quaternion()),
       UP = V3(0, 1, 0),
@@ -1267,23 +1944,35 @@ export class World {
         ry = f.a + PI / 2;
       }
       if (f.v < 0) ry += PI;
-      const w = t * Math.abs(f.v) * 26 + f.p,
-        sw = Math.sin(w) * 0.55;
+      const w = t * Math.abs(f.v) * 21 + f.p,
+        sw = Math.sin(w) * 0.62,
+        beach = f.r > 15 ? -0.42 : 0;
       root.compose(
-        m.position.set(x, 0.315 + Math.abs(Math.cos(w)) * 0.008, z),
+        m.position.set(x, 0.315 + beach + Math.abs(Math.cos(w)) * 0.012, z),
         q0.setFromAxisAngle(UP, ry),
-        m.scale.setScalar(f.k * 1.15),
+        m.scale.setScalar(f.k * 1.22),
       );
       for (const k of ['torso', 'hips', 'head', 'hair']) this.pp[k].setMatrixAt(i, root);
-      for (const [k, X, Y, g] of [
-        ['legL', -0.024, 0.19, sw],
-        ['legR', 0.024, 0.19, -sw],
-        ['armL', -0.066, 0.35, -sw * 0.8],
-        ['armR', 0.066, 0.35, sw * 0.8],
+      this.pp.bag.setMatrixAt(i, T.copy(root).scale(m.scale.setScalar(f.bag || 0.001)));
+      for (const [d, X, g] of [
+        ['L', -0.028, sw],
+        ['R', 0.028, -sw],
+      ]) {
+        // The knee bends while the leg swings forward
+        const knee = Math.max(0, Math.cos(w) * (d === 'L' ? -1 : 1)) * 0.95 + 0.06;
+        leg.compose(m.position.set(X, 0.2, 0), q0.setFromAxisAngle(RX, g), one).premultiply(root);
+        this.pp['leg' + d].setMatrixAt(i, leg);
+        leg.multiply(T.compose(m.position.set(0, -0.078, 0), q0.setFromAxisAngle(RX, knee), one));
+        this.pp['shin' + d].setMatrixAt(i, leg);
+        this.pp['shoe' + d].setMatrixAt(i, leg);
+      }
+      for (const [k, X, g, o] of [
+        ['armL', -0.074, -sw * 0.9, -0.16],
+        ['armR', 0.074, sw * 0.9, 0.16],
       ])
         this.pp[k].setMatrixAt(
           i,
-          T.compose(m.position.set(X, Y, 0), q0.setFromAxisAngle(RX, g), one).premultiply(root),
+          T.compose(m.position.set(X, 0.352, 0), q0.setFromEuler(eul.set(g, 0, o)), one).premultiply(root),
         );
     });
     for (const k in this.pp) this.pp[k].instanceMatrix.needsUpdate = true;
@@ -1302,12 +1991,27 @@ export class World {
       this.sl.instanceMatrix.needsUpdate = true;
     }
     this.tokens.forEach((q, i) => {
-      q.g.userData.inner.position.y = Math.sin(t * 2.2 + i) * 0.025 + 0.03;
+      if (!q.gone) animate(q.g, t, dt);
       const on = i === this.active;
       q.g.userData.ring.scale.setScalar(on ? 1.12 + Math.sin(t * 4) * 0.08 : 0.85);
       q.g.userData.ring.material.opacity = on ? 0.95 : 0.35;
     });
+    this.fly(t, dt);
     this.fxc ? this.fxc.render() : this.r.render(this.scene, this.cam);
+    if (this.front?.on) {
+      const { s, cam, rt, quad } = this.front;
+      if (rt) {
+        this.r.setRenderTarget(rt);
+        this.r.setClearColor(0, 0);
+        this.r.clear();
+        this.r.render(s, cam);
+        this.r.setRenderTarget(null);
+      }
+      this.r.autoClear = false;
+      if (!rt) this.r.clearDepth();
+      this.r.render(rt ? quad : s, cam);
+      this.r.autoClear = true;
+    }
   }
 }
 export { local };

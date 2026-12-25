@@ -105,6 +105,8 @@ export const N = SPACES.length,
 export const LEVELS = ['Land only', '1 house', '2 houses', '3 houses', '4 houses', 'Hotel'];
 export const RENT_MULT = [0.1, 0.5, 1.3, 2.4, 3.1, 3.8];
 export const AIRPORT_RENT = [0, 25, 50, 100, 200];
+// What a card can do: cash (fixed), house/hotel, deed and head (per building, property or rival),
+// each (every rival pays you), to (travel to a space), near (the next space of a kind), step, jail, pass.
 export const CARDS = {
   surprise: [
     { text: 'You sold your window seat. Twice.', cash: 60 },
@@ -112,10 +114,17 @@ export const CARDS = {
     { text: 'A tailwind carries you all the way to Start.', to: 0 },
     { text: 'You wake up on the red-eye to New York.', to: 38 },
     { text: 'A stranger’s boarding pass takes you to CDG Airport.', to: 25 },
-    { text: 'You left your hat three stops ago.', back: 3 },
+    { text: 'You left your hat three stops ago.', step: -3 },
     { text: 'That was not your suitcase. Go to prison.', jail: true },
     { text: 'A guard loves your ukulele. Leave prison once for free.', pass: true },
-    { text: 'Pigeons moved in. Pay $25 per house and $100 per hotel.', house: 25, hotel: 100 },
+    { text: 'Pigeons moved in. Pay $25 per house and $100 per hotel.', house: -25, hotel: -100 },
+    { text: 'Your name is on the lounge list. Hurry to the next airport.', near: 'airport' },
+    { text: 'A street parade sweeps you four spaces along.', step: 4 },
+    { text: 'Wrong ferry, right city. You dock in Venice.', to: 11 },
+    { text: 'You slept through your stop and woke up on Vacation.', to: 20 },
+    { text: 'Your holiday slideshow ran four hours. Pay $15 for every rival who sat through it.', head: -15 },
+    { text: 'Your one-star review of the moon went viral.', cash: 90 },
+    { text: 'The taxi took the scenic route. All of it.', cash: -40 },
   ],
   treasure: [
     { text: 'Your street food photo wins a contest.', cash: 120 },
@@ -124,8 +133,16 @@ export const CARDS = {
     { text: 'You find a gold coin in a dumpling.', cash: 150 },
     { text: 'Your suitcase took a different holiday.', cash: -70 },
     { text: 'You tipped in the wrong currency.', cash: -100 },
-    { text: 'You organise the group photo. Everyone chips in.', each: 25 },
+    { text: 'You organise the group photo. Every rival chips in $25.', each: 25 },
     { text: 'The warden is your cousin. Leave prison once for free.', pass: true },
+    { text: 'Your balconies are in bloom. Collect $20 per house and $60 per hotel.', house: 20, hotel: 60 },
+    { text: 'The loyalty card finally pays off. Collect $10 for every property you own.', deed: 10 },
+    { text: 'Every front door needs a new key. Pay $10 for every property you own.', deed: -10 },
+    { text: 'A café names a sandwich after you.', cash: 65 },
+    { text: 'Your fridge magnets are now a business.', cash: 110 },
+    { text: 'You walked off with the museum audio guide.', cash: -45 },
+    { text: 'You lead a lost tour group home to Start.', to: 0 },
+    { text: 'You follow a cat two spaces down the road.', step: 2 },
   ],
 };
 export const TOKENS = [

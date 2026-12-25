@@ -29,7 +29,8 @@ import {
 } from '../game/engine.js';
 import { lastRoom } from './room-memory.js';
 import { MAX_SEATS } from '../game/lobby.js';
-import { flagUrl, glyphUrl, KIND } from './tiles.js';
+import { flagUrl, glyphUrl, KIND, pic } from './tiles.js';
+import { ODDS } from '../game/odds.js';
 import { HOUSE, HOTEL, MARK, pieces } from './icons.js';
 import { sfx, toggle, soundOn } from './audio.js';
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`),
@@ -63,15 +64,7 @@ const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/>
 // Custom dropdown: a button that opens a listbox, usable by mouse, touch and keyboard
 const drop = (name, label, opts, val, off) =>
   `<div class="drop"><button type="button" class="pickbtn" data-do="menu" data-name="${name}" aria-haspopup="listbox" aria-expanded="false" aria-label="${label}, ${opts.find(o => o[0] === val)?.[1]}" ${off ? 'disabled' : ''}><b id="v-${name}">${opts.find(o => o[0] === val)?.[1] ?? ''}</b>${ic('down')}</button><ul role="listbox" aria-label="${label}" tabindex="-1" hidden>${opts.map(([v, t]) => `<li role="option" tabindex="-1" data-do="opt" data-name="${name}" data-v="${v}" aria-selected="${v === val}">${t}${v === val ? ic('check') : ''}</li>`).join('')}</ul></div>`;
-const slug = s =>
-  s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace('ø', 'o')
-    .replace(/ /g, '-');
-const pic = sp => `./places/${slug(sp.name)}.jpg`,
-  BRAND = `<span class="brand">${MARK}<b>Wanderlot</b></span>`;
+const BRAND = `<span class="brand">${MARK}<b>Wanderlot</b></span>`;
 export class UI {
   constructor(app, world) {
     this.app = app;
@@ -82,14 +75,37 @@ export class UI {
     this.ask = null;
     this.logs = [];
     this.lastMe = -1;
-    this.phone = matchMedia('(max-width:900px)');
+    this.phone = matchMedia('(max-width:900px),(max-height:520px)');
     this.phone.addEventListener('change', () => this.place());
     this.root.addEventListener('click', e => {
       const b = e.target.closest('[data-do]');
       if (!b || b.disabled) return;
+      // A mouse or finger already threw the dice on release; only a keyboard press arrives here alone.
+      if (b.dataset.do === 'roll' && e.detail) return;
       sfx.click();
       this.do(b.dataset.do, b.dataset);
     });
+    // Press and hold the roll button to shake the dice, let go to throw. A quick tap throws straight away.
+    this.root.addEventListener('pointerdown', e => {
+      const b = e.target.closest('[data-do=roll]');
+      if (!b || b.disabled || e.button || this.shaking || this.mineNow() < 0) return;
+      e.preventDefault();
+      this.shaking = b;
+      b.classList.add('held');
+      app.grab(this.mineNow());
+    });
+    const letGo = ok => {
+      if (!this.shaking) return;
+      this.shaking.classList.remove('held');
+      this.shaking = null;
+      app.release(ok);
+      if (ok) this.do('roll', {});
+      else this.refresh();
+    };
+    addEventListener('pointerup', () => letGo(true));
+    addEventListener('pointercancel', () => letGo(false));
+    addEventListener('blur', () => letGo(false));
+    addEventListener('keyup', e => e.code === 'Space' && letGo(true));
     this.root.addEventListener('submit', e => {
       e.preventDefault();
       const f = new FormData(e.target);
@@ -167,7 +183,11 @@ export class UI {
         const b = $('.dock .main:not(:disabled)');
         if (b) {
           e.preventDefault();
-          b.click();
+          if (b.dataset.do !== 'roll') return e.repeat || b.click();
+          if (this.shaking || this.mineNow() < 0) return;
+          this.shaking = b;
+          b.classList.add('held');
+          app.grab(this.mineNow());
         }
       }
       if (e.code === 'Escape') this.close();
@@ -425,7 +445,7 @@ export class UI {
   }
   face(p) {
     const q = this.s.players[p];
-    return this.w.portrait(q.token, q.color);
+    return this.w.portrait(q.token, q.color, true);
   }
   game() {
     Object.assign(this, {
@@ -437,7 +457,7 @@ export class UI {
       card: null,
       logs: [],
     });
-    this.root.innerHTML = `<div class="game"><aside class="left"></aside><section class="stage"><div class="roll" aria-hidden="true"></div><div class="news" hidden></div><div class="modal" hidden></div><nav class="dock" aria-label="Your move"></nav></section><aside class="right"><ol class="rail" aria-label="Players"></ol><div class="drawer"><div class="acts"></div><section class="props"></section></div></aside></div>`;
+    this.root.innerHTML = `<div class="game"><aside class="left"></aside><section class="stage"><div class="roll" aria-hidden="true"></div><div class="news" hidden></div><div class="modal" hidden></div><button class="here" data-do="inspect"></button><nav class="dock" aria-label="Your move"></nav></section><aside class="right"><ol class="rail" aria-label="Players"></ol><div class="drawer"><div class="acts"></div><section class="props"></section></div></aside></div>`;
     this.place();
     this.refresh();
   }
@@ -535,6 +555,8 @@ export class UI {
   }
   active(p) {
     this.s.cur = p;
+    document.body.style.setProperty('--turn', this.s.players[p].color);
+    this.here(this.s.players[p].pos);
     this.rail();
     this.over = false;
   }
@@ -544,7 +566,14 @@ export class UI {
     const from = +el.textContent.replace(/\D/g, ''),
       to = this.s.players[p].cash,
       t0 = performance.now();
+    if (to === from) return;
     el.className = to > from ? 'gain' : 'loss';
+    const tag = document.createElement('em');
+    tag.className = `delta ${el.className}`;
+    tag.textContent = `${to > from ? '+' : '−'}${money(Math.abs(to - from))}`;
+    el.parentElement.querySelector('.delta')?.remove();
+    el.parentElement.append(tag);
+    setTimeout(() => tag.remove(), 1700);
     const f = () => {
       const k = Math.min(1, (performance.now() - t0) / 380);
       el.textContent = money(Math.round(from + (to - from) * k));
@@ -555,7 +584,8 @@ export class UI {
   total(d) {
     const r = $('.roll');
     if (r) {
-      r.textContent = d ? (d[0] === d[1] ? `${d[0] + d[1]}, doubles` : d[0] + d[1]) : '';
+      r.innerHTML = d ? (d[0] === d[1] ? `<small>Doubles</small>${d[0] + d[1]}` : d[0] + d[1]) : '';
+      r.classList.toggle('twin', !!d && d[0] === d[1]);
       r.classList.toggle('show', !!d);
     }
   }
@@ -603,15 +633,81 @@ export class UI {
       this.s.players[p].color,
     );
   }
-  async drawn(c, p, mine, deck) {
-    const m = $('.modal');
+  // Whose turn it is: their character leans over a card in their colour, then the world comes back into focus
+  async turn(p, ms) {
+    const q = this.s.players[p],
+      e = document.createElement('div');
+    e.className = 'turncard';
+    e.style.setProperty('--c', q.color);
+    e.innerHTML = `<img src="${this.w.portrait(q.token, q.color)}" alt=""><div><h2>${this.you(p) ? 'Your turn' : esc(q.name)}</h2><p>${q.jail ? 'In prison. Doubles open the door' : this.you(p) ? 'Hold to shake, let go to throw' : 'is up next'}</p></div>`;
+    $('.stage').append(e);
+    await new Promise(r => setTimeout(r, ms / this.app.G.speed));
+    e.classList.add('bye');
+    setTimeout(() => e.remove(), 260);
+  }
+  // A short, loud moment: payday
+  burst(a, b) {
+    const e = document.createElement('div');
+    e.className = 'burst';
+    e.innerHTML = `<i></i><b>${esc(a)}</b><strong>${esc(b)}</strong>`;
+    $('.stage').append(e);
+    setTimeout(() => e.remove(), 1500);
+  }
+  // Someone lands on a place that is owned: its deed swings in with the owner's name on it
+  visit(i) {
+    this.leave();
+    const s = this.s,
+      sp = SPACES[i],
+      d = s.deeds[i],
+      o = s.players[d.owner],
+      rent = d.pawned ? 0 : sp.kind === 'company' ? null : rentFor(s, i),
+      e = document.createElement('div');
+    e.className = 'visit';
+    e.style.setProperty('--c', this.color(i));
+    e.style.setProperty('--o', o.color);
+    e.innerHTML = `<img class="scene" src="${pic(sp)}" alt=""><h2>${esc(sp.name)}</h2><p>${rent == null ? 'Rent follows the dice' : rent ? 'Rent' : 'Mortgaged'}</p>${rent ? `<strong>${money(rent)}</strong>` : ''}<div class="plate"><img class="face" src="${this.face(d.owner)}" alt=""><span>${this.you(d.owner) ? 'You own this' : `${esc(o.name)}’s place`}</span></div>`;
+    $('.stage').append(e);
+  }
+  leave() {
+    document.querySelectorAll('.visit').forEach(e => {
+      e.className = 'visit bye';
+      setTimeout(() => e.remove(), 240);
+    });
+  }
+  // On a phone the 2D board leaves room for a closer look at the space in play
+  here(i) {
+    const e = $('.here');
+    if (!e) return;
+    const sp = SPACES[i],
+      d = this.s.deeds[i],
+      o = d && this.s.players[d.owner];
+    e.style.setProperty('--c', this.color(i));
+    e.innerHTML = `<img src="${pic(sp)}" alt=""><div><b>${esc(sp.name)}</b><span>${o ? `<img class="face" style="--c:${esc(o.color)}" src="${this.face(o.id)}" alt="">${this.you(o.id) ? 'Yours' : esc(o.name)}` : sp.price ? 'For sale' : (DISTRICTS[sp.district]?.name ?? '')}</span></div><strong>${o ? (d.pawned || sp.kind === 'company' ? '' : `${money(rentFor(this.s, i))}<small>rent</small>`) : sp.price ? money(sp.price) : ''}</strong>`;
+    e.dataset.i = i;
+  }
+  // The drawn card arrives face down and turns over: a postcard with a picture, a stamp and one line of news
+  // `k` is the card's place in its deck, which is also the number of its picture
+  async drawn(c, p, mine, deck, n, k = 0) {
+    const m = $('.modal'),
+      name = deck === 'surprise' ? 'Surprise' : 'Treasure',
+      gain = n || c.each,
+      goes = c.jail ? 'Go to prison' : c.pass ? 'Keep this card until you need it' : this.route(c),
+      result = gain
+        ? `<strong class="${gain > 0 ? 'plus' : 'minus'}">${gain > 0 ? '+' : '−'}${money(Math.abs(gain))}${c.each ? ' from each rival' : ''}</strong>`
+        : `<strong>${goes || 'Nothing to pay'}</strong>`;
     this.card = 'drawn';
-    m.innerHTML = `<article class="card deed" style="--c:${KIND[deck]}">${this.head({ name: deck === 'surprise' ? 'Surprise' : 'Treasure', kind: deck }, `${esc(this.nm(p))} drew a card`)}<p class="says">${esc(c.text)}</p>${c.cash ? `<p class="amount ${c.cash > 0 ? 'gain' : 'loss'}">${c.cash > 0 ? '+' : '−'}${money(Math.abs(c.cash))}</p>` : ''}</article>`;
+    m.innerHTML = `<div class="postcard ${deck}"><div class="turn"><div class="side back" aria-hidden="true"><img src="${glyphUrl({ kind: deck }, '#ffffff')}" alt=""></div><article class="side front"><header><img class="face" src="${this.face(p)}" style="--c:${esc(this.s.players[p].color)}" alt=""><h2>${name}</h2></header><img class="art" src="./cards/${deck}-${k + 1}.webp" alt=""><svg class="mark-post" viewBox="0 0 120 60" aria-hidden="true"><circle cx="30" cy="30" r="24"/><circle cx="30" cy="30" r="15"/><path d="M56 14q8-6 16 0t16 0 16 0M56 26q8-6 16 0t16 0 16 0M56 38q8-6 16 0t16 0 16 0"/></svg><p>${esc(c.text)}</p>${result}</article></div></div>`;
     m.hidden = false;
-    await new Promise(r => setTimeout(r, mine ? 2900 : 2100));
+    await new Promise(r => setTimeout(r, (mine ? 3600 : 2600) / this.app.G.speed));
     this.card = null;
     m.hidden = true;
     m.replaceChildren();
+  }
+  route(c) {
+    if (c.to != null) return `Travel to ${SPACES[c.to].name}`;
+    if (c.near) return `Travel to the next ${c.near}`;
+    if (c.step) return `${c.step > 0 ? 'Forward' : 'Back'} ${Math.abs(c.step)} spaces`;
+    return '';
   }
   close() {
     Object.assign(this, { look: null, ask: null, trade: null });
@@ -661,6 +757,9 @@ export class UI {
     }
     return `<p>${{ start: 'Collect $200 every time you pass.', prison: `Just visiting, unless you were sent here. To get out, roll doubles, pay ${money(FINE)} or use a free pass. You leave on your third try either way.`, vacation: s.rules.vacation ? `Land here and take the vacation cash, ${money(s.pot)} right now.` : 'A free rest. Nothing happens here.', goprison: 'Land here and you go straight to prison.', surprise: 'Draw a card. It can send you anywhere.', treasure: 'Draw a card. Most of them pay you.', tax: sp.pct ? `Pay ${sp.pct}% of your cash.` : `Pay ${money(sp.flat || 0)}.` }[sp.kind]}</p>`;
   }
+  odds(i) {
+    return `<p class="odds">${ic('dice')}Each turn, a rival has a ${ODDS[i]}% chance of landing here</p>`;
+  }
   owner(i) {
     const d = this.s.deeds[i];
     if (!d) return SPACES[i].price ? `<p class="owner">For sale at ${money(SPACES[i].price)}</p>` : '';
@@ -669,6 +768,9 @@ export class UI {
   refresh() {
     const s = this.s;
     if (!s || !$('.dock')) return;
+    const now = s.players[Math.max(0, s.cur)];
+    document.body.style.setProperty('--turn', now.color);
+    if (!this.app.G.busy) this.here(now.pos);
     this.top();
     this.rail();
     this.acts();
@@ -730,8 +832,8 @@ export class UI {
             : '') +
           b(
             'roll',
-            `${ic('dice')}${who.jail ? 'Try for doubles' : s.doubles ? 'Roll again' : 'Roll the dice'}`,
-            '',
+            `${ic('dice')}${who.jail ? 'Try for doubles' : s.doubles ? 'Roll again' : 'Hold to roll'}`,
+            'title="Hold to shake, let go to throw"',
             1,
           )
         : b('end', 'End turn', '', 1));
@@ -766,6 +868,7 @@ export class UI {
       show(
         this.head(sp) +
           this.facts(i) +
+          this.odds(i) +
           `<p class="after">${left >= 0 ? `You have ${money(w.cash)}. After buying, ${money(left)}.` : `You have ${money(w.cash)}, so you are ${money(-left)} short.`}</p><div class="row">${b('decline', s.rules.auction ? 'Auction it' : 'Skip')}${b('buy', `Buy for ${money(sp.price)}`, left < 0 ? 'disabled' : '', 1)}</div>`,
         'deed',
       ).style.setProperty('--c', this.color(i));
@@ -827,7 +930,12 @@ export class UI {
       } else if (d && a >= 0 && d.owner !== a && ['roll', 'manage'].includes(s.phase) && s.traded < 3)
         act = `<button class="btn" data-do="partner" data-p="${d.owner}">${ic('swap')}Trade with ${esc(s.players[d.owner].name)}</button>`;
       show(
-        this.head(sp) + x + this.owner(i) + this.facts(i) + (act ? `<div class="row">${act}</div>` : ''),
+        this.head(sp) +
+          x +
+          this.owner(i) +
+          this.facts(i) +
+          this.odds(i) +
+          (act ? `<div class="row">${act}</div>` : ''),
         'deed',
       ).style.setProperty('--c', this.color(i));
       return;

@@ -11,9 +11,11 @@ import {
   stock,
   worth,
   publicState,
+  cardCash,
 } from '../game/engine.js';
 import { choose } from '../game/ai.js';
-import { SPACES, N, HOUSES, HOTELS, DISTRICTS, PRISON } from '../game/data.js';
+import { SPACES, N, HOUSES, HOTELS, DISTRICTS, PRISON, CARDS } from '../game/data.js';
+import { ODDS } from '../game/odds.js';
 const eq = assert.equal,
   deed = (s, i, owner, level = 0, pawned = false) => (s.deeds[i] = { owner, level, pawned }),
   at = k => SPACES.findIndex(x => x.name === k),
@@ -349,4 +351,75 @@ test('the third try in prison costs the full fine, even when short of cash', () 
     return;
   }
   assert.fail('no plain roll found');
+});
+// Puts player 0 on a deck space with card `k` on top
+const draw = (s, deck, k) => {
+  s.decks[deck] = [k];
+  return land(
+    s,
+    SPACES.findIndex(x => x.kind === deck),
+  );
+};
+test('every card in both decks does exactly what it says', () => {
+  for (const deck in CARDS) {
+    eq(CARDS[deck].length, 16);
+    CARDS[deck].forEach((c, k) => {
+      const s = plain(4, { vacation: false });
+      s.players.forEach(p => (p.cash = 5000));
+      MX.forEach(i => deed(s, i, 0, 2));
+      deed(s, 1, 0, 5);
+      const { state, events } = draw(s, deck, k),
+        at0 = events.findIndex(e => e.t === 'card'),
+        after = events.slice(at0 + 1),
+        me = state.players[0],
+        from = SPACES.findIndex(x => x.kind === deck);
+      eq(events[at0].k, k);
+      const fixed = { cash: c.cash, building: c.house && c.house * 6 + c.hotel, deed: c.deed && c.deed * 4 };
+      const due = fixed.cash ?? fixed.building ?? fixed.deed ?? (c.head && c.head * 3) ?? 0;
+      eq(events[at0].n, due, c.text);
+      eq(cardCash(s, 0, c), due);
+      if (due > 0) eq(after[0].d, due);
+      if (due < 0) eq(after[0].n, -due);
+      if (c.each) eq(after.filter(e => e.t === 'pay' && e.to === 0 && e.n === c.each).length, 3);
+      eq(me.passes, c.pass ? 1 : 0);
+      eq(me.jail, c.jail ? 1 : 0);
+      if (c.to != null) eq(me.pos, c.to);
+      if (c.step) eq(me.pos, (from + c.step + N) % N);
+      if (c.near) eq(SPACES[me.pos].kind, c.near);
+    });
+  }
+});
+test('a card that costs more than you have becomes a debt', () => {
+  const s = plain(2);
+  s.players[0].cash = 10;
+  deed(s, 1, 0);
+  s.players[0].pos = 0;
+  const k = CARDS.treasure.findIndex(c => c.cash === -100);
+  for (let seed = 1; seed < 400; seed++) {
+    s.seed = seed;
+    s.decks.surprise = [CARDS.surprise.findIndex(c => c.cash === -50)];
+    s.decks.treasure = [k];
+    const r = apply(s, { type: 'roll', p: 0 });
+    if (!r.events.some(e => e.t === 'card')) continue;
+    eq(r.state.phase, 'debt');
+    return;
+  }
+  assert.fail('no deck reached');
+});
+test('landing odds cover the board and match a fresh measurement', () => {
+  eq(ODDS.length, N);
+  const hits = Array(N).fill(0);
+  let s = plain(2, { auction: false }, { seed: 99 }),
+    turns = 0;
+  while (turns < 40000) {
+    const p = actor(s);
+    s.players[p].cash = 100000;
+    const r = apply(s, { type: { roll: 'roll', buy: 'decline', manage: 'end' }[s.phase], p });
+    for (const e of r.events) {
+      if (e.t === 'land') hits[e.i]++;
+      if (e.t === 'turn') turns++;
+    }
+    s = r.state;
+  }
+  hits.forEach((n, i) => assert.ok(Math.abs((n / turns) * 100 - ODDS[i]) < 0.6, SPACES[i].name));
 });

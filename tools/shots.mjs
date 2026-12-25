@@ -67,6 +67,29 @@ await Promise.all([
     await shot('board', 2600);
     await p.evaluate(() => __wl.world.follow(24));
     await shot('street', 2600);
+    await p.evaluate(async () => {
+      const { app, gsap, ui } = __wl,
+        st = app.stage;
+      st.plaza();
+      await st.dice.throw([4, 4], gsap, { from: st.hand(0), power: 0.6 });
+      await st.reveal([4, 4]);
+      ui.total([4, 4]);
+    });
+    await shot('dice', 500);
+    await p.evaluate(async () => {
+      const { app, gsap, ui } = __wl,
+        st = app.stage;
+      st.unreveal();
+      ui.total(null);
+      st.dice.hide(gsap);
+      const s = structuredClone(__wl.G.state);
+      s.players[0].pos = 22;
+      __wl.set(s);
+      await st.draw('surprise', 0);
+      ui.drawn({ text: 'A tailwind carries you all the way to Start.', to: 0 }, 0, true, 'surprise', 0, 2);
+    });
+    await shot('card', 1500);
+    await p.waitForTimeout(3500);
     await change(
       `s => { s.phase = 'auction'; s.players[0].pos = 38; s.auction = { i: 38, bid: 310, by: 3, in: [0, 1, 3], turn: 0 }; }`,
     );

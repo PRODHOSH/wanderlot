@@ -14,6 +14,14 @@ export const shinyMat = new THREE.MeshPhysicalMaterial({
   clearcoat: 0.8,
   clearcoatRoughness: 0.2,
 });
+// Smooth vinyl, like a good collectable toy
+export const toyMat = new THREE.MeshPhysicalMaterial({
+  vertexColors: true,
+  roughness: 0.44,
+  metalness: 0,
+  clearcoat: 0.45,
+  clearcoatRoughness: 0.35,
+});
 export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 const M = new THREE.Matrix4(),
   Q = new THREE.Quaternion(),

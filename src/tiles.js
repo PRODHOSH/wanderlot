@@ -356,19 +356,87 @@ export function flag(x, d, cx, cy, r) {
   circ(x, cx, cy, r);
   x.stroke();
 }
-export function drawTile(x, sp, w, d) {
+// Where the picture of a space lives. The board and the cards share it.
+const slug = s =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace('ø', 'o')
+    .replace(/ /g, '-');
+export const pic = sp => `./places/${slug(sp.name)}.webp`;
+const shade = (color, k) => {
+  const n = parseInt(color.slice(1), 16),
+    to = [13, 30, 42],
+    mix = (v, i) => Math.round(v * (1 - k) + to[i] * k);
+  return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map(mix).join(',')})`;
+};
+const DUTY = {
+  airport: '#2f6f9f',
+  bolt: '#a8741a',
+  drop: '#2577a8',
+  surprise: '#6a55c9',
+  treasure: '#b27a14',
+  tax: '#a84a5f',
+};
+// Fills a box with a picture without stretching it
+function cover(x, img, X, Y, W, H) {
+  const k = Math.max(W / img.width, H / img.height),
+    w = W / k,
+    h = H / k;
+  x.drawImage(img, (img.width - w) / 2, (img.height - h) / 2, w, h, X, Y, W, H);
+}
+// Paper with a row of half-moon bites along every edge, like a postage stamp
+function stamp(x, X, Y, W, H, bite, color) {
+  x.save();
+  x.shadowColor = 'rgba(0,0,0,.35)';
+  x.shadowBlur = 14;
+  x.shadowOffsetY = 5;
+  const nx = Math.round(W / (bite * 3)),
+    ny = Math.round(H / (bite * 3)),
+    sx = W / nx,
+    sy = H / ny;
+  x.beginPath();
+  x.moveTo(X, Y);
+  for (let i = 0; i < nx; i++) x.arc(X + (i + 0.5) * sx, Y, bite, Math.PI, 0, true);
+  x.lineTo(X + W, Y);
+  for (let i = 0; i < ny; i++) x.arc(X + W, Y + (i + 0.5) * sy, bite, -Math.PI / 2, Math.PI / 2, true);
+  x.lineTo(X + W, Y + H);
+  for (let i = nx - 1; i >= 0; i--) x.arc(X + (i + 0.5) * sx, Y + H, bite, 0, Math.PI, true);
+  x.lineTo(X, Y + H);
+  for (let i = ny - 1; i >= 0; i--) x.arc(X, Y + (i + 0.5) * sy, bite, Math.PI / 2, -Math.PI / 2, true);
+  x.closePath();
+  x.fillStyle = color;
+  x.fill();
+  x.restore();
+}
+// Every space is a travel stamp stuck on its country's colour. Without `img` the paper stays blank,
+// so the board is readable before the pictures arrive.
+export function drawTile(x, sp, w, d, img) {
   const D = DISTRICTS[sp.district],
     cx = w / 2,
     k = sp.icon || sp.kind;
-  x.fillStyle = '#22363f';
-  x.fillRect(0, 0, w, d);
   if (w > 3.5) {
-    glyph(x, k, cx, 1.65, 0.95, KIND[k]);
-    text(x, sp.name, 3.15, 0.46, '#ffffff', w - 0.4, cx);
+    x.fillStyle = '#17323f';
+    x.fillRect(0, 0, w, d);
+    stamp(x, 0.2, 0.2, w - 0.4, d - 0.4, 0.075, '#fbf6ea');
+    x.fillStyle = '#c9d8dc';
+    x.fillRect(0.42, 0.42, w - 0.84, 2.36);
+    if (img) cover(x, img, 0.42, 0.42, w - 0.84, 2.36);
+    text(x, sp.name, 3.2, 0.52, '#17323f', w - 0.9, cx, '"Bagel Fat One"');
     return;
   }
-  D ? flag(x, sp.district, cx, 1.22, 0.5) : glyph(x, k, cx, 1.2, 0.62, KIND[k]);
-  text(x, sp.name, 2.22, 0.42, '#ffffff', w - 0.24, cx);
+  const base = D ? D.color : DUTY[k];
+  x.fillStyle = shade(base, 0.16);
+  x.fillRect(0, 0, w, d);
+  x.fillStyle = shade(base, 0.42);
+  x.fillRect(0, 0, w, 0.6);
+  stamp(x, 0.2, 0.74, w - 0.4, 1.72, 0.06, '#fbf6ea');
+  x.fillStyle = '#d5e0e2';
+  x.fillRect(0.34, 0.88, w - 0.68, 1.44);
+  if (img) cover(x, img, 0.34, 0.88, w - 0.68, 1.44);
+  D ? flag(x, sp.district, w - 0.46, 2.4, 0.23) : glyph(x, k, w - 0.48, 0.32, 0.24, '#fff');
+  text(x, sp.name, 2.95, 0.38, '#ffffff', w - 0.26, cx);
   const fee = sp.price ? '$' + sp.price : sp.pct ? sp.pct + '%' : sp.flat ? '$' + sp.flat : '';
-  if (fee) text(x, fee, 3.42, 0.38, '#b4c7d1', w, cx);
+  if (fee) text(x, fee, 3.68, 0.36, 'rgba(255,255,255,.86)', w, cx);
 }

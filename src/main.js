@@ -2,6 +2,8 @@ import '@fontsource/bagel-fat-one/latin-400.css';
 import '@fontsource/bagel-fat-one/latin-ext-400.css';
 import '@fontsource-variable/onest';
 import './style.css';
+import './board.css';
+import './moments.css';
 import gsap from 'gsap';
 import { World, TIMES } from './world.js';
 import { Flat } from './flat.js';
@@ -30,6 +32,7 @@ const G = {
   code: null,
   me: -1,
   epoch: 0,
+  power: 0,
 };
 let world,
   ui,
@@ -61,6 +64,11 @@ function sync(q, s) {
     else if (b?.level !== d.level || b?.owner !== c) q.setBuild(x.i, d.level, c);
   });
   q.active = s.cur;
+  s.players.forEach(
+    (p, i) => !p.jail && !p.out && q.mood(i, i === s.cur && s.phase !== 'over' ? 'ready' : 'idle'),
+  );
+  q.unreveal();
+  q.focus(true, 0);
   q.setTime(TIMES[((s.round - 1) >> 1) % 4]);
 }
 const snap = () => sync(st, G.view);
@@ -85,12 +93,14 @@ const newSeed = () => crypto.getRandomValues(new Int32Array(1))[0];
 export function act(a) {
   if (online()) {
     if (G.room.send({ t: 'act', n: G.state.n, a })) ui.pending();
+    else release(false);
     return;
   }
   let r;
   try {
     r = apply(G.state, a);
   } catch (e) {
+    release(false);
     ui.toast(e.message);
     return;
   }
@@ -121,6 +131,7 @@ async function drain() {
       if (epoch !== G.epoch) return;
     }
     G.view = structuredClone(state);
+    ui.leave();
     if (fast || moved || document.hidden) snap();
     moved = false;
     ui.refresh();
@@ -165,6 +176,23 @@ const hud = (p, total) => {
     ui.cash(p);
   }
 };
+const hit = k => {
+  sfx.dice(k);
+  st.shake = Math.max(st.shake, k * 0.06);
+};
+// Hold to shake the dice, let go to throw. The throw is only a wish: the engine picks the numbers.
+let rattle;
+export function grab(p) {
+  if (G.busy || st.dice.held) return;
+  st.grab(p);
+  sfx.shake();
+  rattle = setInterval(sfx.shake, 420);
+}
+export function release(ok) {
+  clearInterval(rattle);
+  G.power = st.dice.power;
+  if (!ok) st.dice.drop();
+}
 async function play(e, S) {
   const V = G.view;
   switch (e.t) {
@@ -174,10 +202,15 @@ async function play(e, S) {
       ui.active(e.p);
       ui.dock();
       st.glow(null);
+      ui.leave();
       sfx.turn();
-      st.follow(st.tokens[e.p].pos, 20);
+      V.players.forEach((q, i) => !q.out && !q.jail && st.mood(i, i === e.p ? 'ready' : 'idle'));
+      st.follow(st.tokens[e.p].pos);
       ui.say(`${your(e.p)} turn`);
-      return wait(600);
+      st.focus(false, 0.2);
+      await ui.turn(e.p, G.mine.has(e.p) ? 1000 : 720);
+      st.focus(true, 0.35);
+      return wait(180);
     case 'round':
       V.round = e.n;
       st.setTime(TIMES[((e.n - 1) >> 1) % 4]);
@@ -202,34 +235,62 @@ async function play(e, S) {
       return wait(2100);
     case 'norent':
       ui.say(`No rent due at ${SPACES[e.i].name}`, e.p);
-      return wait(700);
-    case 'dice':
+      return wait(700).then(() => ui.leave());
+    case 'dice': {
       ui.total(null);
-      st.plaza();
-      sfx.shake();
-      await wait(calm ? 0 : 260);
-      await st.dice.throw(e.d, gsap, k => {
-        sfx.dice(k);
-        st.shake = Math.max(st.shake, k * 0.06);
-      });
+      const mine = st.dice.held,
+        power = mine ? G.power : 0.3 + Math.random() * 0.4;
+      G.power = 0;
+      // Everyone else's dice rattle over their own piece first, so you can see who is throwing
+      if (!mine) {
+        st.grab(e.p);
+        sfx.shake();
+        await wait(calm ? 0 : 620);
+      }
+      if (!V.players[e.p].jail) st.mood(e.p, 'idle');
+      st.mood(e.p, 'throw', 0.55);
+      setTimeout(() => st.plaza(), calm ? 0 : 380 / G.speed);
+      await st.dice.throw(e.d, gsap, { hit, from: st.hand(e.p), power });
+      await wait(90);
+      await st.reveal(e.d);
+      const twin = e.d[0] === e.d[1];
       ui.total(e.d);
-      await wait(480);
+      sfx[twin ? 'win' : 'bid']();
+      await wait(twin ? 1050 : 620);
+      st.unreveal();
+      ui.total(null);
       st.dice.hide(gsap);
-      return;
+      return wait(120);
+    }
     case 'move':
       ui.total(null);
       V.players[e.p].pos = (e.from + e.steps + SPACES.length) % SPACES.length;
       await st.hop(e.p, e.steps, k => sfx.hop(k));
       return;
     case 'land': {
+      const sp = SPACES[e.i],
+        d = V.deeds[e.i];
       st.glow(e.i);
-      st.close(e.i);
-      return wait(420);
+      ui.here(e.i);
+      if (sp.kind === 'vacation') {
+        ui.say(`${v(e.p, 'puts', 'put')} their feet up`.replace('You put their', 'You put your'), e.p);
+        return st.holiday(e.p);
+      }
+      if (!sp.price) {
+        st.close(e.i);
+        return wait(420);
+      }
+      st.arrive(e.i);
+      if (!d || d.owner === e.p) return wait(620);
+      await wait(380);
+      ui.visit(e.i);
+      return wait(950);
     }
     case 'jail':
       V.players[e.p].jail = 1;
       V.players[e.p].pos = PRISON;
       sfx.siren();
+      ui.leave();
       ui.say(`${v(e.p, 'goes', 'go')} to prison`, e.p);
       await st.drift(e.p, PRISON);
       await st.lock(e.p, sfx.clank);
@@ -256,6 +317,8 @@ async function play(e, S) {
       return wait(900);
     case 'cash': {
       const up = e.d > 0;
+      if (up && /start/i.test(e.why)) ui.burst('Payday', `+$${e.d}`);
+      st.mood(e.p, up ? 'cheer' : 'sad', 1.3);
       if (up) await st.coins(st.centre(), st.tokenAt(e.p), 7, i => sfx.coin(i));
       ui.float(st.tokenAt(e.p), `${up ? '+' : '−'}$${Math.abs(e.d)}`, up);
       ui.say(`${v(e.p, 'collects', 'collect')} $${e.d} from ${e.why}`, e.p);
@@ -272,6 +335,8 @@ async function play(e, S) {
       ui.float(st.tokenAt(e.p), `−$${e.n}`, false);
       hud(e.p, e.total);
       sfx.bad();
+      st.mood(e.p, 'sad', 1.6);
+      if (e.to != null && !V.players[e.to].jail) st.mood(e.to, 'cheer', 1.6);
       await st.coins(
         st.tokenAt(e.p),
         e.to == null ? st.centre() : st.tokenAt(e.to),
@@ -284,21 +349,23 @@ async function play(e, S) {
       }
       V.pot = e.pot;
       ui.top();
-      return wait(300);
+      await wait(420);
+      return ui.leave();
     }
     case 'card':
       sfx.whisper();
       ui.say(`${v(e.p, 'draws', 'draw')} a ${e.deck === 'surprise' ? 'Surprise' : 'Treasure'} card`, e.p);
-      return ui.drawn(CARDS[e.deck][e.k], e.p, G.mine.has(e.p), e.deck);
+      await st.draw(e.deck, e.p);
+      sfx.whisper();
+      return ui.drawn(CARDS[e.deck][e.k], e.p, G.mine.has(e.p), e.deck, e.n, e.k);
     case 'buy': {
       V.deeds[e.i] = { owner: e.p, level: 0, pawned: false };
       V.auction = null;
       V.phase = 'manage';
       ui.modal();
-      st.close(e.i);
-      st.setOwner(e.i, col(e.p));
-      st.sold(e.i);
+      st.arrive(e.i);
       sfx.buy();
+      st.mood(e.p, 'cheer', 2.2);
       hud(e.p, e.total);
       ui.say(
         `${e.how === 'auction' ? v(e.p, 'wins', 'win') : v(e.p, 'buys', 'buy')} ${SPACES[e.i].name} for $${e.n}`,
@@ -306,9 +373,17 @@ async function play(e, S) {
       );
       ui.sold(e.p, e.i, e.n, e.how);
       ui.float(st.tokenAt(e.p), `−$${e.n}`, false);
-      await st.setBuild(e.i, 0, col(e.p), true);
+      let built;
+      await st.deliver(e.i, DISTRICTS[SPACES[e.i].district]?.color || '#2f6f9f', () => {
+        sfx.build(1);
+        st.setOwner(e.i, col(e.p));
+        st.sold(e.i);
+        built = st.setBuild(e.i, 0, col(e.p), true);
+      });
+      await built;
+      ui.here(e.i);
       ui.refresh();
-      return wait(900);
+      return wait(750);
     }
     case 'set':
       st.confetti(st.tileAt(SPACES.find(x => x.district === e.d).i), 80);
@@ -346,9 +421,10 @@ async function play(e, S) {
       return wait(700);
     case 'build':
       V.deeds[e.i].level = e.level;
-      st.close(e.i);
-      await wait(300);
+      st.arrive(e.i);
+      await wait(420);
       sfx.build(e.level);
+      st.mood(e.p, 'cheer', 1.6);
       hud(e.p, e.total);
       ui.say(
         `${v(e.p, 'builds', 'build')} a ${e.level === 5 ? 'hotel' : 'house'} in ${SPACES[e.i].name}`,
@@ -407,6 +483,8 @@ async function play(e, S) {
       return wait(800);
     case 'out':
       sfx.fog();
+      st.mood(e.p, 'sad');
+      ui.leave();
       st.leave(e.p);
       V.deeds = structuredClone(S.deeds);
       V.players[e.p].out = true;
@@ -429,6 +507,7 @@ async function play(e, S) {
       );
       return wait(2200);
     case 'win':
+      V.players.forEach((q, i) => !q.out && st.mood(i, 'cheer'));
       st.title();
       sfx.win();
       for (let i = 0; i < 4; i++) st.confetti(st.centre(), 60);
@@ -480,6 +559,7 @@ function hear(m) {
       G.state = m.state;
       return enqueue(m);
     case 'err':
+      release(false);
       ui.toast(m.why);
       return ui.refresh();
     case 'note':
@@ -491,8 +571,11 @@ function hear(m) {
 export const app = {
   G,
   act,
+  grab,
+  release,
   isHost,
-  view: localStorage.wlView || (matchMedia('(max-width:900px)').matches ? 'flat' : 'solid'),
+  view:
+    localStorage.wlView || (matchMedia('(max-width:900px),(max-height:520px)').matches ? 'flat' : 'solid'),
   get stage() {
     return st;
   },
@@ -500,6 +583,7 @@ export const app = {
     return flat;
   },
   setView(k) {
+    if (st.dice.held) release(false);
     app.view = localStorage.wlView = k;
     st = k === 'flat' ? flat : world;
     world.run(k !== 'flat' || !G.state);

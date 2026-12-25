@@ -63,6 +63,25 @@ export function rentFor(s, i, dice = 7) {
   }
   return r;
 }
+// What a card is worth to this player right now. Below zero they owe the bank.
+export function cardCash(s, p, c) {
+  const mine = owns(s, p),
+    level = i => s.deeds[i].level,
+    hotels = mine.filter(i => level(i) === 5).length,
+    houses = mine.reduce((n, i) => n + (level(i) === 5 ? 0 : level(i)), 0),
+    each = [
+      [c.house, houses],
+      [c.hotel, hotels],
+      [c.deed, mine.length],
+      [c.head, alive(s).length - 1],
+    ];
+  return each.reduce((sum, [rate = 0, count]) => sum + rate * count, c.cash ?? 0);
+}
+const stepsTo = (i, kind) => {
+  let n = 1;
+  while (SPACES[(i + n) % N].kind !== kind) n++;
+  return n;
+};
 export function newGame(players, { seed = Date.now() | 0, limit = 0, cash = 1500, rules = {} } = {}) {
   const R = Object.fromEntries(
       Object.entries(RULES).map(([k, r]) => [k, typeof rules[k] === 'boolean' ? rules[k] : r.on]),
@@ -272,22 +291,17 @@ export function apply(prev, a) {
       }
       const k = deck.pop(),
         c = all[k];
-      ev.push({ t: 'card', p, deck: sp.kind, k });
-      if (c.cash > 0) cash(p, c.cash, sp.name);
-      if (c.cash < 0) return charge(p, null, -c.cash, sp.name);
+      const n = cardCash(s, p, c);
+      ev.push({ t: 'card', p, deck: sp.kind, k, n });
+      if (n < 0) return charge(p, null, -n, sp.name);
+      if (n > 0) cash(p, n, sp.name);
       if (c.each)
         for (const q of alive(s)) if (q.id !== p && q.cash) xfer(q.id, p, Math.min(c.each, q.cash), sp.name);
-      if (c.house)
-        return charge(
-          p,
-          null,
-          owns(s, p).reduce((x, j) => x + (s.deeds[j].level === 5 ? c.hotel : s.deeds[j].level * c.house), 0),
-          'Pigeons',
-        );
       if (c.pass) P[p].passes++;
       if (c.jail) return jail(p);
       if (c.to != null) return walk(p, (c.to - i + N) % N);
-      if (c.back) return walk(p, -c.back);
+      if (c.near) return walk(p, stepsTo(i, c.near));
+      if (c.step) return walk(p, c.step);
     }
     settleTurn();
   };

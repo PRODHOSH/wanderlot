@@ -8,7 +8,7 @@
 
 A property trading board game for two to six players that runs in the browser, in 3D or 2D.
 
-<img src="docs/street.jpg" alt="A red kettle standing on Shanghai, with hotels, Big Ben and the Eiffel Tower behind it">
+<img src="docs/street.jpg" alt="A smiling red kettle standing on Shanghai, with houses, an airport and the Eiffel Tower behind it">
 
 </div>
 
@@ -18,29 +18,36 @@ Send a friend the room link and they are in. No account and nothing to install.
 
 ## See it
 
-|                                     The whole board                                      |                                                              The same game in 2D                                                              |
-| :--------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------: |
-| <img src="docs/board.jpg" alt="The 3D board from above with a small city in the middle"> |                                    <img src="docs/flat.jpg" alt="The flat board with dice in the middle">                                     |
-|                                       **Auctions**                                       |                                                                  **Trading**                                                                  |
-|      <img src="docs/auction.jpg" alt="Bidding for New York against three players">       |                                <img src="docs/trade.jpg" alt="Swapping Frankfurt and cash for San Francisco">                                 |
-|                            **Pick a character and the rules**                            |                                                                **On a phone**                                                                 |
-|   <img src="docs/lobby.jpg" alt="The lobby with four characters and a list of rules">    | <img src="docs/phone.jpg" width="190" alt="The board on a phone"> <img src="docs/phone-buy.jpg" width="190" alt="Buying New York on a phone"> |
+|                                               The whole board                                                |                                                              The same game in 2D                                                              |
+| :----------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------: |
+|           <img src="docs/board.jpg" alt="The 3D board from above with a small city in the middle">           |         <img src="docs/flat.jpg" alt="The 2D board: painted spaces around an illustrated island, with decks and dice in the lagoon">          |
+|                                                   **Dice**                                                   |                                                           **Surprise and Treasure**                                                           |
+| <img src="docs/dice.jpg" alt="Two fours held up to the camera in front of a yellow burst that says doubles"> |                        <img src="docs/card.jpg" alt="A Surprise postcard with a paper plane that sends you to Start">                         |
+|                                                 **Auctions**                                                 |                                                                  **Trading**                                                                  |
+|                <img src="docs/auction.jpg" alt="Bidding for New York against three players">                 |                                <img src="docs/trade.jpg" alt="Swapping Frankfurt and cash for San Francisco">                                 |
+|                                      **Pick a character and the rules**                                      |                                                                **On a phone**                                                                 |
+|             <img src="docs/lobby.jpg" alt="The lobby with four characters and a list of rules">              | <img src="docs/phone.jpg" width="190" alt="The board on a phone"> <img src="docs/phone-buy.jpg" width="190" alt="Buying New York on a phone"> |
 
 ## Features
 
-|                         |                                                                                                            |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------- |
-| **Online rooms**        | Share a link or a six letter code. Up to six people, and bots can fill the empty seats.                    |
-| **One screen**          | Pass a laptop around, or play alone against bots.                                                          |
-| **3D and 2D**           | Switch at any time, even in the middle of a turn.                                                          |
-| **Real dice**           | Each throw is a physics simulation. In online games the server picks the numbers.                          |
-| **Auctions**            | Skip a city and the whole table can bid for it.                                                            |
-| **Trades**              | Swap cities and cash. You are warned when a deal would complete someone's set.                             |
-| **Houses and hotels**   | 32 houses and 12 hotels for the whole table. When they run out, they run out.                              |
-| **Prison**              | Bars drop over your character. Pay, use a pass or roll doubles to get out.                                 |
-| **Your rules**          | Starting cash, double rent, vacation cash, auctions, mortgages, even building, and rolling for who starts. |
-| **Dropped connections** | Refresh, lose signal or close the tab and your seat is still yours. A bot covers for you.                  |
-| **Sound**               | Everything you hear is made in code. There are no audio files.                                             |
+|                         |                                                                                                                             |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Online rooms**        | Share a link or a six letter code. Up to six people, and bots can fill the empty seats.                                     |
+| **One screen**          | Pass a laptop around, or play alone against bots.                                                                           |
+| **3D and 2D**           | Switch at any time, even in the middle of a turn.                                                                           |
+| **Real dice**           | Hold to shake, let go to throw from your own piece. They come up to the camera to be read. The server picks online numbers. |
+| **Two card decks**      | 32 original postcards, each with its own picture. They burst out of a gift box or a treasure chest.                         |
+| **Landing odds**        | Every space shows how often it gets landed on, measured by playing 600,000 turns.                                           |
+| **Auctions**            | Skip a city and the whole table can bid for it.                                                                             |
+| **Trades**              | Swap cities and cash. You are warned when a deal would complete someone's set.                                              |
+| **Houses and hotels**   | 32 houses and 12 hotels for the whole table. When they run out, they run out.                                               |
+| **Prison**              | A helicopter picks you up and bars drop over you. Pay, use a pass or roll doubles to get out.                               |
+| **Living characters**   | Ten figures that walk, cheer, sulk, shake the dice and lie back in sunglasses on Vacation.                                  |
+| **A working city**      | People stroll, traffic circles, and planes fly from one airport to the next.                                                |
+| **Every screen**        | Its own layout for desktops, tablets, and phones held upright or sideways.                                                  |
+| **Your rules**          | Starting cash, double rent, vacation cash, auctions, mortgages, even building, and rolling for who starts.                  |
+| **Dropped connections** | Refresh, lose signal or close the tab and your seat is still yours. A bot covers for you.                                   |
+| **Sound**               | Everything you hear is made in code. There are no audio files.                                                              |
 
 ## Tech stack
 
@@ -65,7 +72,7 @@ game/     rules, bots, lobby and online rooms, with no outside dependencies
 worker/   the server: room codes, connections, limits and saving
 src/      the browser: 3D world, 2D board, interface and sound
 test/     rules, hostile input, a live server and real browsers
-tools/    screenshots and checks for the 3D view
+tools/    screenshots, landing odds and checks for the 3D view
 ```
 
 ### Keeping it fair
@@ -95,4 +102,4 @@ Then open http://localhost:5391.
 
 ## Credits
 
-Wanderlot is an original game inspired by classic property trading board games. The city pictures were made with AI. Type is set in [Bagel Fat One](https://fonts.google.com/specimen/Bagel+Fat+One) and [Onest](https://fonts.google.com/specimen/Onest).
+Wanderlot is an original game inspired by classic property trading board games. The city, card and map pictures were made with AI. Type is set in [Bagel Fat One](https://fonts.google.com/specimen/Bagel+Fat+One) and [Onest](https://fonts.google.com/specimen/Onest).
