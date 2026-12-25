@@ -152,7 +152,7 @@ export function makeBuilding(level, country, color, owner) {
         .ball('#e8c27a', 0.035, x, h, z, { n: 8 });
   if (!level) {
     // Bought, not built on yet: a souvenir kiosk under the owner's awning, on a paved court
-    k.box('#7fae5c', 2.05, 0.02, 1.45, 0, 0.01, 0).rbox('#e3d5b4', 1.7, 0.03, 1.15, 0, 0.03, 0.05, {
+    k.box('#83b548', 2.05, 0.02, 1.45, 0, 0.01, 0).rbox('#e3d5b4', 1.7, 0.03, 1.15, 0, 0.03, 0.05, {
       rad: 0.012,
     });
     k.rbox('#fff3dc', 0.86, 0.5, 0.5, 0, 0.29, -0.2, { rad: 0.03 })
@@ -175,7 +175,7 @@ export function makeBuilding(level, country, color, owner) {
     pole(-0.78, -0.4, 1.35);
     return k.build();
   }
-  k.box('#7fae5c', 2.05, 0.02, 1.45, 0, 0.01, 0);
+  k.box('#83b548', 2.05, 0.02, 1.45, 0, 0.01, 0);
   if (level < 5) {
     for (let i = 0; i < level; i++) {
       const [x, z] =

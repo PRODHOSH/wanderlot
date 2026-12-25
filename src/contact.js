@@ -31,7 +31,7 @@ export class ContactPass extends Pass {
       },
       vertexShader: vs,
       fragmentShader:
-        'varying vec2 u;uniform sampler2D tDiffuse,ao;uniform vec2 px;void main(){float a=0.;for(int x=0;x<4;x++)for(int y=0;y<4;y++)a+=texture2D(ao,u+(vec2(x,y)-1.5)*px).r;a/=16.;vec4 c=texture2D(tDiffuse,u);gl_FragColor=vec4(c.rgb*mix(vec3(.2,.17,.24),vec3(1.),a),c.a);}',
+        'varying vec2 u;uniform sampler2D tDiffuse,ao;uniform vec2 px;void main(){float a=0.;for(int x=0;x<4;x++)for(int y=0;y<4;y++)a+=texture2D(ao,u+(vec2(x,y)-1.5)*px).r;a/=16.;vec4 c=texture2D(tDiffuse,u);gl_FragColor=vec4(c.rgb*mix(vec3(.25,.215,.2),vec3(1.),a),c.a);}',
     });
     this.q = new FullScreenQuad(this.ao);
   }

@@ -4,7 +4,7 @@ import { Kit, shinyMat } from './kit.js';
 const PI = Math.PI,
   PALE = '#f5f0e6',
   SLATE = '#51646f',
-  GRASS = '#4c7f62',
+  GRASS = '#7aa742',
   V = (x, y, z) => new THREE.Vector3(x, y, z);
 const beam = (k, c, a, b, r) => {
   const p = V(...a),
@@ -17,13 +17,13 @@ const beam = (k, c, a, b, r) => {
 };
 const lawn = (k, r) =>
   k
-    .cyl('#7f959a', r + 0.1, r + 0.12, 0.06, 0, 0.03, 0, { n: 40 })
+    .cyl('#dcd7cb', r + 0.1, r + 0.12, 0.06, 0, 0.03, 0, { n: 40 })
     .cyl(GRASS, r, r, 0.08, 0, 0.04, 0, { n: 40 });
 export const palm = (k, x, z, h = 1) => {
   k.cyl('#a07a55', 0.035, 0.06, h, x, h / 2, z, { n: 7 });
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * 6.283;
-    k.ball('#4f9a52', 0.24, x + Math.sin(a) * 0.2, h + 0.02, z + Math.cos(a) * 0.2, {
+    k.ball('#5c8f3f', 0.24, x + Math.sin(a) * 0.2, h + 0.02, z + Math.cos(a) * 0.2, {
       s: [0.32, 0.16, 1.25],
       r: [0.35, a, 0],
       n: 8,
@@ -191,7 +191,7 @@ const L = {
   },
   brazil(k) {
     lawn(k, 1.42);
-    const g = '#5f9a58',
+    const g = '#5f8a3f',
       r = '#8d8a80';
     k.ball(r, 1, -0.15, 0.1, -0.2, { s: [0.92, 1.75, 0.8], n: 18 })
       .ball(g, 1, -0.25, 0.05, -0.1, { s: [1.05, 1.1, 0.95], n: 18 })
@@ -210,7 +210,7 @@ const L = {
     palm(k, 1.15, 0.72, 0.75);
   },
   usa(k) {
-    k.rbox('#6f878d', 2.5, 0.08, 2.5, 0, 0.04, 0, { rad: 0.03 });
+    k.rbox('#cfcabd', 2.5, 0.08, 2.5, 0, 0.04, 0, { rad: 0.03 });
     const tower = (x, z, w, d, h, c, g) =>
       k.at(x, 0.08, z, 0, q => {
         q.box(c, w, h, d, 0, h / 2, 0);

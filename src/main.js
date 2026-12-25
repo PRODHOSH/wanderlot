@@ -72,7 +72,16 @@ function sync(q, s) {
   q.focus(true, 0);
   q.setTime(TIMES[((s.round - 1) >> 1) % 4]);
 }
-const snap = () => sync(st, G.view);
+// The word in the middle of the board stands as tall as the share of the world that is owned
+const OWNABLE = SPACES.filter(x => x.price).length;
+const town = now => {
+  world.town.grow(Object.values(G.view.deeds).filter(Boolean).length / OWNABLE, now);
+  world.town.clear(G.view.phase === 'order', now);
+};
+const snap = () => {
+  sync(st, G.view);
+  town();
+};
 function begin(state) {
   G.epoch++;
   G.state = state;
@@ -83,6 +92,7 @@ function begin(state) {
   app.setView(app.view);
   ui.game();
   snap();
+  town(true);
   st.follow(state.players[state.cur].pos);
   if (!calm) st.dive?.();
   // Time for the curtain and the flight down before anybody moves
@@ -245,6 +255,7 @@ async function play(e, S) {
     case 'order':
       V.order = e.order;
       V.phase = 'roll';
+      town();
       ui.rail();
       ui.banner(
         `${v(e.order[0], 'starts', 'start')}`,
@@ -345,7 +356,10 @@ async function play(e, S) {
       return wait(900);
     case 'cash': {
       const up = e.d > 0;
-      if (up && /start/i.test(e.why)) ui.burst('Payday', `+$${e.d}`);
+      if (up && /start/i.test(e.why)) {
+        ui.burst('Payday', `+$${e.d}`);
+        world.town.launch();
+      }
       st.mood(e.p, up ? 'cheer' : 'sad', 1.3);
       if (up) await st.coins(st.centre(), st.tokenAt(e.p), 7, i => sfx.coin(i));
       ui.float(st.tokenAt(e.p), `${up ? '+' : '−'}$${Math.abs(e.d)}`, up);
@@ -411,6 +425,7 @@ async function play(e, S) {
         sfx.build(1);
         st.setOwner(e.i, col(e.p));
         st.sold(e.i);
+        town();
         built = st.setBuild(e.i, 0, col(e.p), true);
       });
       await built;

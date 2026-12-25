@@ -764,7 +764,7 @@ export class UI {
             : s.phase === 'order'
               ? s.throws[p.id]
                 ? `Threw ${s.throws[p.id]}`
-                : 'Yet to throw'
+                : 'To throw'
               : p.jail
                 ? 'In prison'
                 : '';

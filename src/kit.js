@@ -36,7 +36,85 @@ const M = new THREE.Matrix4(),
   V = new THREE.Vector3(),
   S = new THREE.Vector3(),
   C = new THREE.Color();
+// Five faces of a unit box as two triangles each, wound to face outwards
+const FACES = [
+  [
+    0,
+    1,
+    0,
+    [
+      [-0.5, 0.5, 0.5],
+      [0.5, 0.5, 0.5],
+      [0.5, 0.5, -0.5],
+      [-0.5, 0.5, 0.5],
+      [0.5, 0.5, -0.5],
+      [-0.5, 0.5, -0.5],
+    ],
+  ],
+  [
+    0,
+    0,
+    1,
+    [
+      [-0.5, -0.5, 0.5],
+      [0.5, -0.5, 0.5],
+      [0.5, 0.5, 0.5],
+      [-0.5, -0.5, 0.5],
+      [0.5, 0.5, 0.5],
+      [-0.5, 0.5, 0.5],
+    ],
+  ],
+  [
+    0,
+    0,
+    -1,
+    [
+      [0.5, -0.5, -0.5],
+      [-0.5, -0.5, -0.5],
+      [-0.5, 0.5, -0.5],
+      [0.5, -0.5, -0.5],
+      [-0.5, 0.5, -0.5],
+      [0.5, 0.5, -0.5],
+    ],
+  ],
+  [
+    1,
+    0,
+    0,
+    [
+      [0.5, -0.5, 0.5],
+      [0.5, -0.5, -0.5],
+      [0.5, 0.5, -0.5],
+      [0.5, -0.5, 0.5],
+      [0.5, 0.5, -0.5],
+      [0.5, 0.5, 0.5],
+    ],
+  ],
+  [
+    -1,
+    0,
+    0,
+    [
+      [-0.5, -0.5, -0.5],
+      [-0.5, -0.5, 0.5],
+      [-0.5, 0.5, 0.5],
+      [-0.5, -0.5, -0.5],
+      [-0.5, 0.5, 0.5],
+      [-0.5, 0.5, -0.5],
+    ],
+  ],
+];
 export class Kit {
+  // How much to save on small round shapes: 0 nothing, 1 what nobody can see, 2 for phones
+  static lite = 0;
+  // Enough sides for a round shape of this size
+  sides(n, r) {
+    if (!Kit.lite) return n;
+    const e = this.stack.at(-1).elements,
+      R = r * Math.hypot(e[0], e[2]),
+      most = Kit.lite > 1 ? 5 + R * 40 : 7 + R * 60;
+    return Math.max(4, Math.min(n, Math.round(most)));
+  }
   constructor() {
     this.solid = [];
     this.glow = [];
@@ -82,20 +160,75 @@ export class Kit {
     (glow ? this.glow : this.solid).push(g);
     return this;
   }
+  // The quick way to add thousands of plain boxes. There is no underside, and they only turn about the vertical.
+  block(c, w, h, d, x, y, z, ry = 0, glow = 0) {
+    const F = (this[glow ? 'lit' : 'fast'] ??= { p: [], n: [], c: [] }),
+      e = this.stack.at(-1).elements,
+      a = Math.cos(ry),
+      b = Math.sin(ry),
+      s = Math.hypot(e[0], e[2]) || 1;
+    C.set(c);
+    if (glow) C.multiplyScalar(glow);
+    for (const [nx, ny, nz, q] of FACES) {
+      const mx = nx * a + nz * b,
+        mz = nz * a - nx * b,
+        X = (e[0] * mx + e[8] * mz) / s,
+        Z = (e[2] * mx + e[10] * mz) / s;
+      for (const [i, j, l] of q) {
+        const u = i * w,
+          v = l * d,
+          lx = x + u * a + v * b,
+          ly = y + j * h,
+          lz = z + v * a - u * b;
+        F.p.push(
+          e[0] * lx + e[4] * ly + e[8] * lz + e[12],
+          e[1] * lx + e[5] * ly + e[9] * lz + e[13],
+          e[2] * lx + e[6] * ly + e[10] * lz + e[14],
+        );
+        F.n.push(X, ny, Z);
+        F.c.push(C.r, C.g, C.b);
+      }
+    }
+    return this;
+  }
   box(c, w, h, d, x, y, z, o) {
     return this.add(new THREE.BoxGeometry(w, h, d), c, x, y, z, o);
   }
   rbox(c, w, h, d, x, y, z, o = {}) {
-    return this.add(new RoundedBoxGeometry(w, h, d, 2, o.rad ?? Math.min(w, h, d) * 0.22), c, x, y, z, o);
+    const small = Kit.lite && Math.min(w, h, d);
+    if (small && small < (Kit.lite > 1 ? 0.13 : 0.035)) return this.box(c, w, h, d, x, y, z, o);
+    const n = small && small < (Kit.lite > 1 ? 1 : 0.3) ? 1 : 2;
+    return this.add(new RoundedBoxGeometry(w, h, d, n, o.rad ?? Math.min(w, h, d) * 0.22), c, x, y, z, o);
   }
   cyl(c, a, b, h, x, y, z, o = {}) {
-    return this.add(new THREE.CylinderGeometry(a, b, h, o.n ?? 16), c, x, y, z, o);
+    return this.add(
+      new THREE.CylinderGeometry(a, b, h, this.sides(o.n ?? 16, Math.max(a, b))),
+      c,
+      x,
+      y,
+      z,
+      o,
+    );
   }
   ball(c, rad, x, y, z, o = {}) {
-    return this.add(new THREE.SphereGeometry(rad, o.n ?? 16, ((o.n ?? 16) * 0.7) | 0), c, x, y, z, o);
+    const n = this.sides(o.n ?? 16, rad);
+    return this.add(new THREE.SphereGeometry(rad, n, Math.max(3, (n * 0.7) | 0)), c, x, y, z, o);
   }
   torus(c, R, t, x, y, z, o = {}) {
-    return this.add(new THREE.TorusGeometry(R, t, 8, o.n ?? 28, o.arc ?? Math.PI * 2), c, x, y, z, o);
+    return this.add(
+      new THREE.TorusGeometry(
+        R,
+        t,
+        Kit.lite ? this.sides(8, t) : 8,
+        this.sides(o.n ?? 28, R),
+        o.arc ?? Math.PI * 2,
+      ),
+      c,
+      x,
+      y,
+      z,
+      o,
+    );
   }
   // Flared night-market roof: a wide shallow skirt under a steep cap
   roof(c, w, d, h, y, trim = '#e8c27a') {
@@ -129,6 +262,19 @@ export class Kit {
   }
   build(mat = solidMat) {
     const g = new THREE.Group();
+    for (const [from, to] of [
+      ['fast', 'solid'],
+      ['lit', 'glow'],
+    ]) {
+      const F = this[from];
+      if (!F) continue;
+      const b = new THREE.BufferGeometry();
+      b.setAttribute('position', new THREE.Float32BufferAttribute(F.p, 3));
+      b.setAttribute('normal', new THREE.Float32BufferAttribute(F.n, 3));
+      b.setAttribute('color', new THREE.Float32BufferAttribute(F.c, 3));
+      this[to].push(b);
+      this[from] = null;
+    }
     if (this.solid.length) {
       const m = new THREE.Mesh(mergeGeometries(this.solid), mat);
       m.castShadow = m.receiveShadow = true;

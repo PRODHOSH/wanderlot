@@ -15,7 +15,10 @@ import { Dice } from './dice.js';
 import { SPACES, N, SIDE, DISTRICTS } from '../game/data.js';
 import { drawTile, KIND } from './tiles.js';
 import { iconOf } from './icons.js';
-import { landmark, palm, piece, cage, corner } from './landmarks.js';
+import { palm, piece, cage, corner } from './landmarks.js';
+import { City } from './city.js';
+import { vacant } from './bits.js';
+import { TREES } from './streets.js';
 const L = 13.875,
   TW = 23.6 / 9,
   TOP = 0.3,
@@ -74,15 +77,15 @@ const PAL = {
     top: '#2f7fb5',
     mid: '#8cc7dc',
     low: '#cfe9e6',
-    sun: '#ffeccb',
-    si: 2.15,
-    hi: 0.62,
-    hs: '#dcf0f8',
-    hg: '#7c9a86',
+    sun: '#ffe7c4',
+    si: 2.75,
+    hi: 0.75,
+    hs: '#eef1f2',
+    hg: '#9a8f7c',
     st: 0,
     ex: 1.24,
-    az: 0.7,
-    el: 0.95,
+    az: -0.75,
+    el: 0.86,
   },
 };
 export const TIMES = ['day', 'day', 'day', 'day'];
@@ -102,8 +105,8 @@ export class World {
     const r = (this.r = new THREE.WebGLRenderer({ antialias: low, powerPreference: 'high-performance' }));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
-    // Phones redraw the shadows every second frame
-    r.shadowMap.autoUpdate = !low;
+    // Shadows are redrawn every second frame, which nobody can see and saves a third of the drawing
+    r.shadowMap.autoUpdate = false;
     r.toneMapping = THREE.NeutralToneMapping;
     el.append(r.domElement);
     this.scene = new THREE.Scene();
@@ -122,12 +125,14 @@ export class World {
     this.sky();
     this.sea();
     this.island();
+    Kit.lite = this.low ? 2 : 1;
     this.board();
     this.city();
+    Kit.lite = 0;
     this.decks();
     this.life();
     this.air();
-    this.dice = new Dice(this.scene, 0.42, TOP);
+    this.dice = new Dice(this.scene, 0.37, TOP);
     this.fx();
     this.post();
     this.input();
@@ -221,7 +226,6 @@ export class World {
     gsap.to(this.sun.position, { x: dir.x * 55, y: dir.y * 55, z: dir.z * 55, duration: d });
     gsap.to(this.hemi, { intensity: p.hi, duration: d });
     gsap.to(this.r, { toneMappingExposure: p.ex, duration: d });
-    if (this.lamps) gsap.to(this.lamps, { intensity: k === 'night' ? 60 : 0, duration: d });
     gsap.delayedCall(d, () => {
       if (this.time !== k) return;
       if (!this.env[k]) {
@@ -237,7 +241,7 @@ export class World {
         this.env[k] = this.pm.fromScene(s, 0.02, 0.1, 300).texture;
       }
       this.scene.environment = this.env[k];
-      this.scene.environmentIntensity = 0.5;
+      this.scene.environmentIntensity = 0.3;
     });
   }
   // One flat disc of water. The shader draws slow ripples, foam at the beach and haze at the horizon.
@@ -280,7 +284,7 @@ export class World {
         return s;
       };
     const ext = (e, rad, h, y, c, rough = 0.85, tex) => {
-      const map = tex || c === '#7fa85a' ? surface(tex || 'grass') : null;
+      const map = tex || c === '#76a03f' ? surface(tex || 'grass') : null;
       const m = new THREE.Mesh(
         new THREE.ExtrudeGeometry(sh(e, rad), {
           depth: h,
@@ -305,21 +309,13 @@ export class World {
     ext(R + 0.7, 4.4, 0.3, -1.2, '#e2c48d', 1);
     ext(R, 4, 0.5, -0.72, '#f0dcae', 0.95);
     ext(16.42, 2, 0.3, -0.32, '#fbf6ea', 0.55);
-    ext(11.4, 1.2, 0.2, -0.1, '#7fa85a', 0.95);
-    for (let e = 0; e < 4; e++) {
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(e % 2 ? 0.5 : 19.5, e % 2 ? 18.5 : 0.5).rotateX(-PI / 2),
-        new THREE.MeshStandardMaterial({ color: '#e6d9b8', roughness: 0.95 }),
-      );
-      m.position.set([0, 9.5, 0, -9.5][e], 0.29, [9.5, 0, -9.5, 0][e]);
-      m.receiveShadow = true;
-      this.scene.add(m);
-    }
+    ext(11.4, 1.2, 0.2, -0.1, '#76a03f', 0.95);
     this.islets = [];
     this.clouds = [];
   }
   board() {
     this.tiles = [];
+    this.plots = {};
     const wood = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 }),
       k = new Kit();
     SPACES.forEach((sp, i) => {
@@ -359,13 +355,21 @@ export class World {
       if (sp.price) {
         k.at(p.x, 0, p.z, p.ry, q => {
           if (sp.kind === 'city') {
-            q.rbox('#8fbf6a', 2.3, 0.14, 1.7, 0, 0.24, -3.15, { rad: 0.05 });
+            q.rbox('#80ad47', 2.3, 0.14, 1.7, 0, 0.24, -3.15, { rad: 0.05 });
+            const v = new Kit(),
+              at = local(i, 0, -3.15, 0.31);
+            vacant(v, (i * 7) % 4, DISTRICTS[sp.district].color, z => TREES.round(z, '#6b9440'));
+            const m = (this.plots[i] = v.build());
+            m.position.copy(at);
+            m.rotation.y = p.ry;
+            if (this.low) m.children.forEach(o => (o.castShadow = false));
+            this.scene.add(m);
           } else if (sp.kind === 'airport')
             q.at(0, 0.03, -3.18, 0, z =>
               airport(z, ['#e04a30', '#1f9d6b', '#6a55c9', '#e5a61f'][Math.floor(i / SIDE)]),
             );
           else if (sp.icon === 'bolt') {
-            q.rbox('#8fbf6a', 2.2, 0.12, 1.7, 0, 0.26, -3.15);
+            q.rbox('#80ad47', 2.2, 0.12, 1.7, 0, 0.26, -3.15);
             for (const [a, h] of [
               [-0.6, 1.9],
               [0.5, 2.3],
@@ -393,7 +397,7 @@ export class World {
               }
             }
           } else {
-            q.rbox('#8fbf6a', 2.2, 0.12, 1.7, 0, 0.26, -3.15);
+            q.rbox('#80ad47', 2.2, 0.12, 1.7, 0, 0.26, -3.15);
             for (const u of [-1, 1])
               for (const z of [-3.5, -2.9])
                 q.cyl('#7c8a92', 0.035, 0.045, 1.25, -0.45 + u * 0.28, 0.9, z, { n: 8 });
@@ -427,91 +431,17 @@ export class World {
     this.scene.add(k.build());
   }
   city() {
-    const G = 0.3,
-      k = new Kit(),
-      big = [
-        [0, 7.15],
-        [1, 9.6],
-        [2, 7.15],
-        [3, 9.6],
-        [4, 7.15],
-        [5, 9.6],
-        [6, 7.15],
-        [7, 9.6],
-      ],
-      order = ['italy', 'usa', 'germany', 'uk', 'china', 'france', 'israel', 'brazil'];
-    const disc = (r0, r1, y, c, rough = 0.9) => {
-      const m = new THREE.Mesh(
-        new THREE.RingGeometry(r0, r1, 96).rotateX(-PI / 2),
-        new THREE.MeshStandardMaterial({ color: c, roughness: rough }),
-      );
-      m.position.y = y;
-      m.receiveShadow = true;
-      this.scene.add(m);
-    };
-    // The plaza, where the dice land when everybody throws for order, and a footpath around it
-    disc(0, 3.62, G + 0.125, '#dccba6', 0.8);
-    disc(3.6, 6.1, G, '#efe6d2');
-    k.cyl('#c9b98f', 3.62, 3.72, 0.13, 0, G + 0.025, 0, { n: 72 });
-    // A low brass rim keeps the dice in the plaza
-    k.torus('#d9a441', 3.5, 0.1, 0, G + 0.2, 0, { r: [PI / 2, 0, 0], s: [1, 1, 1.7], n: 96 });
-    {
-      const c = document.createElement('canvas');
-      c.width = c.height = 512;
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 8;
-      const im = new Image();
-      im.onload = () => {
-        c.getContext('2d').drawImage(im, 0, 0, 512, 512);
-        t.needsUpdate = true;
-      };
-      im.src = './brand/mark.webp';
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.6, 3.6).rotateX(-PI / 2),
-        new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.8 }),
-      );
-      this.crest = m;
-      m.position.y = G + 0.14;
-      m.receiveShadow = true;
-      this.scene.add(m);
-    }
-    big.forEach(([n, d], i) => {
-      const a = (n * PI) / 4;
-      k.at(Math.sin(a) * d, G, Math.cos(a) * d, a, q => landmark(q, order[i]), n % 2 ? 1 : 0.86);
+    this.town = new City(this.scene, {
+      low: this.low,
+      decks: this.lot,
+      puff: (p, n, r) => this.puff(p, n, r),
     });
-    // A ring of trees along the path
-    for (let i = 0; i < 24; i++) {
-      const a = ((i + 0.5) / 24) * 6.283,
-        d = 6.35,
-        near = (Math.abs(((a / (PI / 4) + 0.5) % 1) - 0.5) * PI) / 4;
-      if (near < 0.13) continue;
-      const x = Math.sin(a) * d,
-        z = Math.cos(a) * d;
-      k.cyl('#8a6a50', 0.025, 0.035, 0.3, x, G + 0.15, z, { n: 6 }).ball(
-        i % 2 ? '#6aa75f' : '#7db56a',
-        0.2,
-        x,
-        G + 0.45,
-        z,
-        { s: [1, 1.15, 1], n: 11 },
-      );
-    }
-    this.scene.add(k.build());
-    this.lamps = new THREE.PointLight('#ffb066', 0, 22, 1.6);
-    this.lamps.position.set(0, 5, 0);
-    this.scene.add(this.lamps);
   }
-  // The two card decks, each a stack on its own little stand facing the board
+  // The card that flies up when one is drawn
   decks() {
     this.deck = {};
-    const W = 1.5,
-      H = 2,
-      edge = new THREE.MeshStandardMaterial({ color: '#f3ead6', roughness: 0.8 });
-    [
-      ['surprise', 1],
-      ['treasure', 3],
-    ].forEach(([kind, side]) => {
+    const edge = new THREE.MeshStandardMaterial({ color: '#f3ead6', roughness: 0.8 });
+    for (const kind of ['surprise', 'treasure']) {
       const c = document.createElement('canvas');
       c.width = 384;
       c.height = 512;
@@ -527,27 +457,9 @@ export class World {
         map.needsUpdate = true;
       };
       im.src = iconOf({ kind });
-      const back = new THREE.MeshStandardMaterial({ map, roughness: 0.55 }),
-        mats = [edge, edge, back, edge, edge, edge],
-        g = new THREE.Group(),
-        stand = new Kit().rbox('#efe6d2', W + 0.5, 0.2, H + 0.5, 0, 0.14, 0, { rad: 0.07 }).build();
-      g.add(stand);
-      for (let i = 0; i < 7; i++) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(W, 0.045, H), mats);
-        m.position.set(Math.sin(i * 5) * 0.025, 0.29 + i * 0.052, Math.cos(i * 3) * 0.025);
-        m.rotation.y = Math.sin(i * 7) * 0.035;
-        m.castShadow = m.receiveShadow = true;
-        g.add(m);
-      }
-      const a = (side * PI) / 2,
-        u = 2.95,
-        d = 8.35;
-      g.position.set(u * Math.cos(a) + d * Math.sin(a), 0.3, -u * Math.sin(a) + d * Math.cos(a));
-      g.rotation.y = a;
-      this.scene.add(g);
       const lit = new THREE.MeshBasicMaterial({ map, color: '#e4e4e4' });
-      this.deck[kind] = { g, a, fly: [edge, edge, lit, edge, edge, edge] };
-    });
+      this.deck[kind] = { fly: [edge, edge, lit, edge, edge, edge] };
+    }
   }
   // A gift or a chest lands beside the piece, shakes and bursts open, and the card inside flies to the camera
   async draw(kind, id) {
@@ -623,7 +535,7 @@ export class World {
   }
   life() {
     const rnd = seeded(9),
-      n = this.low ? 12 : 22,
+      n = this.low ? 16 : 40,
       SK = ['#f1c7a3', '#d9a06f', '#a8704a', '#7a4d33', '#e8b48c'],
       HR = ['#2a1d18', '#4b3022', '#15161a', '#8a5a33', '#b9b4ad'],
       TP = ['#c94f3f', '#2f7f86', '#e0b04a', '#40639c', '#f2efe8', '#7a5a8c', '#4e7a52', '#2c3640'],
@@ -672,12 +584,11 @@ export class World {
     ])
       this.pp[a].instanceColor.array.set(this.pp[b].instanceColor.array);
     this.fd = Array.from({ length: n }, (_, i) => ({
-      sq: i % 3 > 0,
-      // the plaza ring, the square footpath, and a few along the beach
-      r: i % 3 ? (i % 11 === 1 ? 17 + rnd() * 0.5 : 9.4 + rnd() * 0.3) : 3.95 + rnd() * 0.5,
-      a: rnd() * (i % 3 ? 76 : 6.28),
+      // the pavements of both ring roads, and a few along the beach
+      r: i % 7 === 1 ? 17 + rnd() * 0.5 : [9.8, 8.25, 5.19, 8.25][i % 4] + (rnd() - 0.5) * 0.08,
+      a: rnd() * 76,
       bag: rnd() > 0.5 ? 1 : 0,
-      v: (0.24 + rnd() * 0.2) * (rnd() > 0.5 ? 1 : -1),
+      v: (0.15 + rnd() * 0.12) * (rnd() > 0.5 ? 1 : -1),
       p: rnd() * 6,
       k: 0.92 + rnd() * 0.22,
     }));
@@ -1269,6 +1180,7 @@ export class World {
     this.owners[i] = m;
   }
   clearBuild(i) {
+    if (this.plots[i]) this.plots[i].visible = true;
     if (this.build[i]) {
       this.scene.remove(this.build[i]);
       this.build[i].traverse(o => o.geometry?.dispose());
@@ -1338,6 +1250,7 @@ export class World {
     const was = this.build[i]?.userData.level ?? 0;
     this.clearBuild(i);
     if (level == null || SPACES[i].kind !== 'city') return;
+    this.plots[i].visible = false;
     const root = new THREE.Group(),
       m = makeBuilding(level, SPACES[i].district, DISTRICTS[SPACES[i].district].color, owner),
       p = local(i, 0, -3.15, 0.31),
@@ -1398,7 +1311,7 @@ export class World {
     gsap.killTweensOf(this.beam.material);
     gsap.fromTo(this.beam.material, { opacity: 0.55 }, { opacity: 0.14, duration: 1.1 });
   }
-  // Two jets fly between the airports, and two balloons drift over the city
+  // Two jets fly between the airports, and two balloons drift far out over the sea
   air() {
     this.jets = (this.low ? ['#e04a30'] : ['#e04a30', '#6a55c9']).map((c, i) => {
       const m = makeJet(c);
@@ -1408,8 +1321,8 @@ export class World {
     });
     this.ports = [5, 15, 25, 35];
     this.balloons = [balloon('#e04a30', '#ffe2a6'), balloon('#1f9d8a', '#fff6e4')].map((m, i) => {
-      m.scale.setScalar(0.62);
-      m.userData.a = i * PI;
+      m.scale.setScalar(1.1);
+      m.userData.a = i * PI + 2.6;
       this.scene.add(m);
       return m;
     });
@@ -1418,11 +1331,11 @@ export class World {
   fly(t, dt) {
     this.heli?.userData.spin(t);
     this.balloons.forEach((b, i) => {
-      b.userData.a += dt * 0.03;
+      b.userData.a += dt * 0.012;
       b.position.set(
-        Math.sin(b.userData.a) * (6.8 - i),
-        6.4 + i * 1.3 + Math.sin(t * 0.4 + i * 2) * 0.35,
-        Math.cos(b.userData.a) * (6.8 - i),
+        Math.sin(b.userData.a) * (43 - i * 5),
+        9 + i * 2 + Math.sin(t * 0.4 + i * 2) * 0.35,
+        Math.cos(b.userData.a) * (43 - i * 5),
       );
     });
     for (const j of this.jets) {
@@ -1519,8 +1432,12 @@ export class World {
     this.rate = 1.7;
   }
   title() {
-    this.shot({ x: 0, y: 1.6, z: 0, d: 41 * this.fit, az: 0.7, el: 0.36 }, 1.6);
-    this.orbit = 0.05;
+    // Close over the rooftops, looking a little short of the middle so the word stands clear of the menu
+    this.shot({ x: 0, y: 0.5, z: 0, d: (this.fit > 1.2 ? 21 : 25) * this.fit, az: 0.45, el: 0.56 }, 1.6);
+    this.orbit = 0.035;
+    this.lead = this.fit > 1.2 ? [1, 0] : [6.2, 2.2];
+    this.town.clear(false);
+    this.town.grow(1, calm || this.low, 1.5);
   }
   input() {
     const c = this.r.domElement,
@@ -1822,8 +1739,15 @@ export class World {
     this.u.t.value = this.water.t.value = t;
     this.dice.tick(t);
     this.frames = (this.frames || 0) + 1;
-    if (this.low) this.r.shadowMap.needsUpdate = this.frames % 2 === 1;
-    if (this.orbit) this.goal.az += this.orbit * dt;
+    this.r.shadowMap.needsUpdate = this.frames % 2 === 1;
+    if (this.orbit) {
+      this.goal.az += this.orbit * dt;
+      const [near, side] = this.lead,
+        s = Math.sin(this.goal.az),
+        c = Math.cos(this.goal.az);
+      this.goal.x = s * near - c * side;
+      this.goal.z = c * near + s * side;
+    }
     if (this.track) {
       const p = this.track();
       Object.assign(this.goal, { x: p.x, y: p.y + 1.4, z: p.z });
@@ -1844,7 +1768,7 @@ export class World {
     );
     this.cam.lookAt(c.x, c.y, c.z);
     this.lens?.forEach(p => (p.uniforms.amt.value = THREE.MathUtils.clamp(1.05 - d * 0.03, 0, 0.75)));
-    this.crest.rotation.y = az;
+    this.town.tick(t, dt);
     this.dome.position.copy(this.cam.position);
     this.clouds.forEach(q => {
       const u = q.userData;
@@ -1870,34 +1794,27 @@ export class World {
       RX = V3(1, 0, 0);
     this.fd.forEach((f, i) => {
       let x, z, ry;
-      if (f.sq) {
-        const per = 8 * f.r;
-        f.a += f.v * dt;
-        const u = (((f.a % per) + per) % per) / (2 * f.r),
-          e = u | 0,
-          v = (u - e) * 2 - 1,
-          r = f.r;
-        [x, z] = [
-          [v * r, r],
-          [r, -v * r],
-          [-v * r, -r],
-          [-r, v * r],
-        ][e];
-        ry = PI / 2 + (e * PI) / 2;
-      } else {
-        f.a += (f.v / f.r) * dt;
-        x = Math.sin(f.a) * f.r;
-        z = Math.cos(f.a) * f.r;
-        ry = f.a + PI / 2;
-      }
+      const per = 8 * f.r;
+      f.a += f.v * dt;
+      const u = (((f.a % per) + per) % per) / (2 * f.r),
+        e = u | 0,
+        s = (u - e) * 2 - 1,
+        r = f.r;
+      [x, z] = [
+        [s * r, r],
+        [r, -s * r],
+        [-s * r, -r],
+        [-r, s * r],
+      ][e];
+      ry = PI / 2 + (e * PI) / 2;
       if (f.v < 0) ry += PI;
-      const w = t * Math.abs(f.v) * 21 + f.p,
+      const w = t * Math.abs(f.v) * 36 + f.p,
         sw = Math.sin(w) * 0.62,
         beach = f.r > 15 ? -0.42 : 0;
       root.compose(
-        m.position.set(x, 0.315 + beach + Math.abs(Math.cos(w)) * 0.012, z),
+        m.position.set(x, 0.34 + beach + Math.abs(Math.cos(w)) * 0.008, z),
         q0.setFromAxisAngle(UP, ry),
-        m.scale.setScalar(f.k * 1.22),
+        m.scale.setScalar(f.k * 0.68),
       );
       for (const k of ['torso', 'hips', 'head', 'hair']) this.pp[k].setMatrixAt(i, root);
       this.pp.bag.setMatrixAt(i, T.copy(root).scale(m.scale.setScalar(f.bag || 0.001)));
