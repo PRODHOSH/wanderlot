@@ -1,17 +1,18 @@
-import '@fontsource/bagel-fat-one/latin-400.css';
-import '@fontsource/bagel-fat-one/latin-ext-400.css';
+import './storage.js';
+import '@fontsource-variable/fredoka';
 import '@fontsource-variable/onest';
 import './style.css';
 import './board.css';
 import './moments.css';
+import './hud.css';
 import gsap from 'gsap';
 import { World, TIMES } from './world.js';
 import { Flat } from './flat.js';
-import { SPACES, DISTRICTS, CARDS, PRISON } from '../game/data.js';
+import { SPACES, DISTRICTS, country, CARDS, PRISON } from '../game/data.js';
 import { newGame, apply, actor } from '../game/engine.js';
 import { choose } from '../game/ai.js';
 import { addSeat, changeCash, changeLook, changeRule, cleanName, newOptions } from '../game/lobby.js';
-import { UI } from './ui.js';
+import { UI, myLook } from './ui.js';
 import { sfx, unlock } from './audio.js';
 import * as net from './net.js';
 import { forget, lastRoom, remember, seatKey } from './room-memory.js';
@@ -78,16 +79,18 @@ function begin(state) {
   G.view = structuredClone(state);
   G.queue = [];
   G.busy = false;
-  for (const q of [world, flat]) q.addTokens(state.players, (a, b) => world.portrait(a, b));
+  for (const q of [world, flat]) q.addTokens(state.players, p => world.portrait(p));
   app.setView(app.view);
   ui.game();
   snap();
   st.follow(state.players[state.cur].pos);
-  idle();
+  if (!calm) st.dive?.();
+  // Time for the curtain and the flight down before anybody moves
+  idle(1500);
 }
 const save = () => {
   if (online() || !G.state) return;
-  localStorage.wlSave4 = G.state.phase === 'over' ? '' : JSON.stringify({ state: G.state, seats: G.seats });
+  localStorage.wlSave5 = G.state.phase === 'over' ? '' : JSON.stringify({ state: G.state, seats: G.seats });
 };
 const newSeed = () => crypto.getRandomValues(new Int32Array(1))[0];
 export function act(a) {
@@ -121,6 +124,7 @@ async function drain() {
   while (G.queue.length) {
     const { state, events, jump } = G.queue.shift(),
       fast = jump || document.hidden || G.queue.length > 3;
+    tempo(events[0]?.p != null && !G.mine.has(events[0].p) ? 1.3 : 1);
     for (const e of events) {
       if (fast || document.hidden) continue;
       try {
@@ -131,13 +135,25 @@ async function drain() {
       if (epoch !== G.epoch) return;
     }
     G.view = structuredClone(state);
-    ui.leave();
-    if (fast || moved || document.hidden) snap();
-    moved = false;
-    ui.refresh();
+    // Whatever goes wrong on screen, the game itself must go on
+    try {
+      ui.leave();
+      if (fast || moved || document.hidden) snap();
+      moved = false;
+      ui.refresh();
+    } catch (x) {
+      console.error(x);
+    }
   }
   G.busy = false;
+  tempo(1);
   idle();
+}
+// Everything on screen runs at one speed: a little brisker for others than for you, and faster on request
+function tempo(k) {
+  // The browser tests set G.rush to play whole games in seconds
+  G.speed = G.rush || k * (app.fast ? 1.8 : 1);
+  gsap.globalTimeline.timeScale(G.speed);
 }
 // Waits for an animation, but never on a hidden tab and never for more than 12 seconds.
 function orSkip(animation) {
@@ -151,7 +167,7 @@ function orSkip(animation) {
 }
 const THINK = { auction: 750, buy: 1000, roll: 550, order: 350 };
 // The screen has caught up. If a bot is next, move it, or tell the server we are ready to watch.
-function idle() {
+function idle(rest = 0) {
   const s = G.state,
     a = actor(s);
   ui.refresh();
@@ -163,7 +179,7 @@ function idle() {
       if (online()) G.room.send({ t: 'seen', n: s.n });
       else act(choose(s, a));
     },
-    document.hidden ? 60 : (THINK[s.phase] ?? 500) / G.speed,
+    document.hidden ? 60 : rest + (THINK[s.phase] ?? 500) / G.speed,
   );
 }
 const col = p => G.view.players[p].color,
@@ -219,16 +235,20 @@ async function play(e, S) {
       return wait(400);
     case 'threw':
       V.throws[e.p] = e.n;
+      sfx.hop(e.p * 2);
       ui.rail();
       ui.say(`${v(e.p, 'throws', 'throw')} ${e.n}`, e.p);
       return wait(450);
+    case 'tie':
+      ui.say(`${e.who.map(name).join(' and ')} tie for first. Throw again!`, e.who[0]);
+      return wait(1500);
     case 'order':
       V.order = e.order;
       V.phase = 'roll';
       ui.rail();
       ui.banner(
         `${v(e.order[0], 'starts', 'start')}`,
-        `Order: ${e.order.map(name).join(', ')}`,
+        `Then ${e.order.slice(1).map(name).join(', ')}`,
         col(e.order[0]),
       );
       sfx.win();
@@ -249,14 +269,22 @@ async function play(e, S) {
       }
       if (!V.players[e.p].jail) st.mood(e.p, 'idle');
       st.mood(e.p, 'throw', 0.55);
-      setTimeout(() => st.plaza(), calm ? 0 : 380 / G.speed);
-      await st.dice.throw(e.d, gsap, { hit, from: st.hand(e.p), power });
+      // Only the throws that decide who starts go into the middle. The rest land right beside the piece.
+      const centre = V.phase === 'order';
+      if (centre) setTimeout(() => st.plaza(), calm ? 0 : 380 / G.speed);
+      await st.dice.throw(e.d, gsap, {
+        hit,
+        from: st.hand(e.p),
+        power,
+        centre,
+        room: centre ? null : st.room?.(e.p),
+      });
       await wait(90);
       await st.reveal(e.d);
       const twin = e.d[0] === e.d[1];
       ui.total(e.d);
       sfx[twin ? 'win' : 'bid']();
-      await wait(twin ? 1050 : 620);
+      await wait(twin ? 900 : 480);
       st.unreveal();
       ui.total(null);
       st.dice.hide(gsap);
@@ -321,7 +349,12 @@ async function play(e, S) {
       st.mood(e.p, up ? 'cheer' : 'sad', 1.3);
       if (up) await st.coins(st.centre(), st.tokenAt(e.p), 7, i => sfx.coin(i));
       ui.float(st.tokenAt(e.p), `${up ? '+' : '−'}$${Math.abs(e.d)}`, up);
-      ui.say(`${v(e.p, 'collects', 'collect')} $${e.d} from ${e.why}`, e.p);
+      ui.say(
+        up
+          ? `${v(e.p, 'collects', 'collect')} $${e.d} from ${e.why}`
+          : `${v(e.p, 'pays', 'pay')} $${-e.d} in ${e.why}`,
+        e.p,
+      );
       hud(e.p, e.total);
       return wait(300);
     }
@@ -388,9 +421,9 @@ async function play(e, S) {
     case 'set':
       st.confetti(st.tileAt(SPACES.find(x => x.district === e.d).i), 80);
       sfx.win();
-      ui.say(`${v(e.p, 'owns', 'own')} all of ${DISTRICTS[e.d].name}`, e.p);
+      ui.say(`${v(e.p, 'owns', 'own')} all of ${country(e.d)}`, e.p);
       ui.banner(
-        `${v(e.p, 'owns', 'own')} all of ${DISTRICTS[e.d].name}`,
+        `${v(e.p, 'owns', 'own')} all of ${country(e.d)}`,
         'Houses can go up there now.',
         DISTRICTS[e.d].color,
       );
@@ -469,14 +502,11 @@ async function play(e, S) {
           st.sold(i);
         });
         sfx.buy();
-        const l = [...e.give, ...e.get].map(i => SPACES[i].name).join(', ');
-        ui.say(`Trade agreed: ${l}`, e.to);
-        ui.banner(
-          'Trade agreed',
-          `${name(e.from)} and ${ui.you(e.to) ? 'you' : name(e.to)} swapped ${l}`,
-          col(e.from),
-        );
-        return wait(1300);
+        for (const p of [e.from, e.to]) hud(p, S.players[p].cash);
+        const l = `${v(e.from, 'gives', 'give')} ${ui.goods(e.give, e.giveCash, e.givePass)} for ${ui.goods(e.get, e.getCash, e.getPass)}`;
+        ui.say(l, e.to);
+        ui.handover(e);
+        return wait(2300);
       }
       sfx.bad();
       ui.say(`${v(e.to, 'turns', 'turn')} the trade down`, e.to);
@@ -486,8 +516,12 @@ async function play(e, S) {
       st.mood(e.p, 'sad');
       ui.leave();
       st.leave(e.p);
-      V.deeds = structuredClone(S.deeds);
-      V.players[e.p].out = true;
+      Object.assign(V, {
+        deeds: structuredClone(S.deeds),
+        players: structuredClone(S.players),
+        debt: null,
+        phase: 'manage',
+      });
       SPACES.forEach(q => {
         const d = S.deeds[q.i],
           c = d && S.players[d.owner].color;
@@ -496,12 +530,14 @@ async function play(e, S) {
         else if (st.build[q.i]?.userData.level !== d.level || st.build[q.i]?.userData.owner !== c)
           st.setBuild(q.i, d.level, c);
       });
-      ui.rail();
+      ui.refresh();
       ui.say(`${v(e.p, 'is', 'are')} bankrupt`, e.p);
       ui.banner(
         `${v(e.p, 'is', 'are')} bankrupt`,
         e.to == null
-          ? 'Those cities are back on the market.'
+          ? S.phase === 'auction'
+            ? 'Everything they owned goes to auction.'
+            : 'Those cities are back on the market.'
           : `${v(e.to, 'takes', 'take')} over those cities.`,
         col(e.p),
       );
@@ -540,6 +576,15 @@ function hear(m) {
       G.me = m.seat;
       setSeats(m.seats);
       G.opts = m.opts;
+      // Walk in wearing your own clothes, unless somebody already has that character
+      if (!G.dressed && !G.state) {
+        G.dressed = true;
+        const l = myLook();
+        G.room.send({
+          t: 'look',
+          ...(m.seats.some((s, i) => i !== m.seat && s.token === l.token) ? { color: l.color } : l),
+        });
+      }
       if (G.state) {
         G.epoch++;
         Object.assign(G, { state: null, view: null, queue: [], busy: false });
@@ -587,11 +632,13 @@ export const app = {
     app.view = localStorage.wlView = k;
     st = k === 'flat' ? flat : world;
     world.run(k !== 'flat' || !G.state);
-    world.hud = !!G.state;
+    world.hud = document.body.dataset.page === 'game';
     world.resize();
     if (!G.state) return;
     moved = G.busy;
     ui.place();
+    // The world runs again, so an open scene has to stop it once more
+    ui.big = false;
     ui.refresh();
     if (st.tokens.length) {
       sync(st, G.view);
@@ -602,7 +649,8 @@ export const app = {
     G.mode = 'local';
     G.seats = [];
     G.opts = newOptions();
-    addSeat(G, 'me', localStorage.wlName || 'You');
+    ui.setup = false;
+    changeLook(G, addSeat(G, 'me', localStorage.wlName || 'You'), myLook());
     for (let i = 0; i < 3; i++) addSeat(G, 'bot');
     ui.lobby();
   },
@@ -630,7 +678,7 @@ export const app = {
   },
   joinRoom(code, name) {
     ui.wait('Joining the room');
-    Object.assign(G, { mode: 'online', code, state: null, view: null, queue: [] });
+    Object.assign(G, { mode: 'online', code, state: null, view: null, queue: [], dressed: false });
     G.room = net.connect(code, seatKey(), name, {
       message(m) {
         remember(code);
@@ -672,19 +720,25 @@ export const app = {
   resume() {
     unlock();
     try {
-      const d = JSON.parse(localStorage.wlSave4);
+      const d = JSON.parse(localStorage.wlSave5);
       G.mode = 'local';
       G.seats = d.seats;
       G.mine = new Set(d.seats.flatMap((x, i) => (x.kind === 'bot' ? [] : [i])));
       begin(d.state);
     } catch (e) {
       console.error(e);
-      delete localStorage.wlSave4;
+      delete localStorage.wlSave5;
       location.reload();
     }
   },
   again: () => G.room.send({ t: 'again' }),
   back: () => G.room.send({ t: 'back' }),
+  fast: localStorage.wlFast === '1',
+  setFast(on) {
+    app.fast = on;
+    localStorage.wlFast = on ? 1 : 0;
+    tempo(1);
+  },
   quit() {
     clearTimeout(botT);
     if (G.room) {
@@ -698,23 +752,42 @@ export const app = {
 };
 (async () => {
   await Promise.all([
-    document.fonts.load('100px "Bagel Fat One"', 'Türkiye Mérida Tromsø'),
+    document.fonts.load('600 100px "Fredoka Variable"'),
     document.fonts.load('16px "Onest Variable"'),
   ]);
   const low =
     new URLSearchParams(location.search).has('low') ||
     matchMedia('(pointer: coarse)').matches ||
     localStorage.wlLow === '1';
-  world = new World($('#stage'), { low });
+  try {
+    world = new World($('#stage'), { low });
+  } catch (e) {
+    console.error(e);
+    $('#ui').innerHTML =
+      '<main class="home"><h1><img src="./brand/logo.webp" alt="Wanderlot"></h1><p class="err" role="alert">This browser cannot draw 3D graphics right now. Turn on hardware acceleration in its settings, or try another browser.</p></main>';
+    return;
+  }
   flat = new Flat();
   st = world;
   ui = new UI(app, world);
   world.onTile = i => G.state && ui.inspect(i);
+  world.onLost = () => {
+    if (!G.state || app.view === 'flat') return;
+    app.setView('flat');
+    ui.toast('3D stopped working on this device, so the game carries on in 2D.');
+  };
   world.title();
   if (sessionStorage.wlRoom && sessionStorage.wlKey)
     app.joinRoom(sessionStorage.wlRoom, cleanName(localStorage.wlName));
   else ui.home();
   addEventListener('pointerdown', unlock, { once: true });
+  // A tap on the board hurries along whatever the others are doing
+  let from = [0, 0];
+  addEventListener('pointerdown', e => (from = [e.clientX, e.clientY]), true);
+  addEventListener('click', e => {
+    if (!G.busy || !G.state || e.target.closest('button,input,summary,.card')) return;
+    if (Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 8) tempo(3);
+  });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && G.state && !G.busy) {
       snap();

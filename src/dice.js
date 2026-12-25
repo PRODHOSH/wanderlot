@@ -1,14 +1,37 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-// A real physics throw is simulated ahead of time; the pips are then turned so the engine's numbers finish on top.
-// The physics engine is large, so it arrives on its own after the board is on screen.
-let RAPIER;
-export const loadPhysics = async () => {
-  RAPIER ??= (await import('@dimforge/rapier3d-compat')).default;
-  await RAPIER.init();
+// Every throw is a recording of a real physics simulation (tools/throws.mjs). The pips are then turned so the
+// engine's numbers finish on top, so a throw can only ever show the result, never change it.
+// Dice thrown on the board are a little smaller than those in the plaza, so they fit beside the pieces
+export const H = 0.5;
+const SMALL = 0.8;
+export const AXES = { 1: [0, 1, 0], 6: [0, -1, 0], 2: [0, 0, 1], 5: [0, 0, -1], 3: [1, 0, 0], 4: [-1, 0, 0] };
+// The three spots dice are thrown from, in die-sized units measured from the middle of where they land.
+// `n` is how many recordings each one has.
+export const PLACES = {
+  side: {
+    from: { x: -2.875, y: 3.375, z: -1.19 },
+    room: { w: 3.62, d: 1.94, posts: [[-2.875, -1.5, 0.52]] },
+    n: 56,
+  },
+  corner: {
+    from: { x: -2.625, y: 3.375, z: -1.19 },
+    room: { w: 4.62, d: 1.94, posts: [[-2.625, -1, 0.52]] },
+    n: 28,
+  },
+  plaza: { from: { x: -13.875, y: 2.58, z: 13.375 }, n: 24 },
 };
-const H = 0.5,
-  axes = { 1: [0, 1, 0], 6: [0, -1, 0], 2: [0, 0, 1], 5: [0, 0, -1], 3: [1, 0, 0], 4: [-1, 0, 0] };
+// Undoes the packing: every number is stored as the step from the frame before it
+export const frames = r => {
+  if (r.frames) return r.frames;
+  const now = Array(14).fill(0),
+    out = [];
+  for (let i = 0; i < r.rows.length; i += 14) {
+    for (let k = 0; k < 14; k++) now[k] += r.rows[i + k];
+    out.push(now.map((x, k) => x / (k % 7 < 3 ? 200 : 1000)));
+  }
+  return (r.frames = out);
+};
 const pat = {
   1: [[0, 0]],
   2: [
@@ -43,14 +66,16 @@ const pat = {
   ],
 };
 export class Dice {
-  constructor(scene, y) {
+  // `y` is the floor of the plaza and `top` the face of the board spaces
+  constructor(scene, y, top) {
     this.y = y;
+    this.top = top;
     this.dice = [0, 1].map(() => this.make());
     this.dice.forEach(d => {
       d.visible = false;
       scene.add(d);
     });
-    this.ready = loadPhysics();
+    this.ready = import('./throws.json').then(m => (this.sets = m.default));
   }
   make() {
     const g = new THREE.Group(),
@@ -68,10 +93,10 @@ export class Dice {
     body.castShadow = true;
     face.add(body);
     const pg = new THREE.SphereGeometry(1, 16, 10),
-      ink = new THREE.MeshStandardMaterial({ color: '#23303a', roughness: 0.35 }),
-      red = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e8432a') });
-    for (const v in axes) {
-      const n = new THREE.Vector3(...axes[v]),
+      ink = new THREE.MeshStandardMaterial({ color: '#1d1a2b', roughness: 0.35 }),
+      red = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff6b4a') });
+    for (const v in AXES) {
+      const n = new THREE.Vector3(...AXES[v]),
         q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
       for (const [a, b] of pat[v]) {
         const m = new THREE.Mesh(pg, v === '1' ? red : ink),
@@ -111,162 +136,92 @@ export class Dice {
       grow = Math.min(1, (performance.now() - this.held) / 140);
     this.dice.forEach((d, i) => {
       const s = i ? 1 : -1;
-      d.scale.setScalar(grow);
+      d.scale.setScalar(grow * SMALL);
       d.position.set(
-        p.x + (p.z / far) * s * 0.78 + Math.sin(t * 31 + i * 2) * 0.13 * k,
+        p.x + (p.z / far) * s * 0.6 + Math.sin(t * 31 + i * 2) * 0.13 * k,
         p.y + Math.sin(t * 27 + i * 1.7) * 0.24 * k,
-        p.z - (p.x / far) * s * 0.78 + Math.cos(t * 29 + i) * 0.13 * k,
+        p.z - (p.x / far) * s * 0.6 + Math.cos(t * 29 + i) * 0.13 * k,
       );
       d.rotation.set(Math.sin(t * 19 + i) * 0.9 * k + i, t * 5 * k * s, Math.cos(t * 23 + i) * 0.9 * k);
     });
   }
-  // Throws from `from` in a high arc over the city and into the plaza. The ring only starts to hold a die
-  // once it is inside, so it can fly in from any side of the board.
-  simulate(from, power) {
-    const R = 3.05,
-      G = 26,
-      FREE = 0x00010003,
-      INSIDE = 0x00010007,
-      WALL = 0x00040001,
-      FLOOR = 0x00020001;
-    for (let tries = 0; tries < 14; tries++) {
-      const w = new RAPIER.World({ x: 0, y: -G, z: 0 }),
-        rec = [],
-        rn = k => (Math.random() - 0.5) * k,
-        out = Math.hypot(from.x, from.z) || 1,
-        air = 1.12 - power * 0.2,
-        spin = 14 + power * 20;
-      w.createCollider(
-        RAPIER.ColliderDesc.cuboid(30, 0.5, 30)
-          .setTranslation(0, -0.5, 0)
-          .setRestitution(0.3)
-          .setFriction(0.8)
-          .setCollisionGroups(FLOOR),
-      );
-      for (let i = 0; i < 20; i++) {
-        const a = (i / 20) * Math.PI * 2;
-        w.createCollider(
-          RAPIER.ColliderDesc.cuboid(0.7, 8, 0.2)
-            .setTranslation(Math.sin(a) * (R + 0.2), 8, Math.cos(a) * (R + 0.2))
-            .setRotation({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) })
-            .setRestitution(0.35)
-            .setCollisionGroups(WALL),
-        );
-      }
-      const cols = [];
-      const bs = [0, 1].map(i => {
-        const side = i ? 0.78 : -0.78,
-          sx = from.x + (from.z / out) * side,
-          sz = from.z - (from.x / out) * side,
-          sy = from.y + i * 0.25,
-          tx = (from.x / out) * 1.2 + (from.z / out) * side * 1.5 + rn(0.7),
-          tz = (from.z / out) * 1.2 - (from.x / out) * side * 1.5 + rn(0.7);
-        const b = w.createRigidBody(
-          RAPIER.RigidBodyDesc.dynamic()
-            .setTranslation(sx, sy, sz)
-            .setLinvel((tx - sx) / air, (G * air) / 2 - (sy - H) / air, (tz - sz) / air)
-            .setAngvel({ x: rn(spin * 2), y: rn(spin), z: rn(spin * 2) })
-            .setCcdEnabled(true),
-        );
-        cols.push(
-          w.createCollider(
-            RAPIER.ColliderDesc.roundCuboid(H - 0.1, H - 0.1, H - 0.1, 0.1)
-              .setRestitution(0.38)
-              .setFriction(0.6)
-              .setDensity(1.4)
-              .setCollisionGroups(FREE),
-            b,
-          ),
-        );
-        return b;
-      });
-      const inside = [false, false];
-      for (let f = 0; f < 330; f++) {
-        w.step();
-        rec.push(
-          bs.map((b, i) => {
-            const t = b.translation(),
-              r = b.rotation(),
-              v = b.linvel();
-            if (!inside[i] && Math.hypot(t.x, t.z) < R - 0.75) {
-              inside[i] = true;
-              cols[i].setCollisionGroups(INSIDE);
-            }
-            return { p: [t.x, t.y, t.z], q: [r.x, r.y, r.z, r.w], v: v.y };
-          }),
-        );
-        if (
-          f > 60 &&
-          bs.every(b => {
-            const l = b.linvel(),
-              g = b.angvel();
-            return Math.hypot(l.x, l.y, l.z) < 0.03 && Math.hypot(g.x, g.y, g.z) < 0.03;
-          })
-        )
-          break;
-      }
-      w.free();
-      const end = rec.at(-1),
-        ups = end.map(x => this.up(x.q));
-      if (
-        ups.every(u => u.dot > 0.995) &&
-        end.every(x => x.p[1] < H + 0.05 && Math.hypot(x.p[0], x.p[2]) < R)
-      )
-        return { rec, ups };
-    }
-    return null;
-  }
   axis(v) {
-    return new THREE.Vector3(...axes[v]);
+    return new THREE.Vector3(...AXES[v]);
   }
-  up(q) {
-    const Q = new THREE.Quaternion(...q);
-    let best = { dot: -1 };
-    for (const v in axes) {
-      const a = new THREE.Vector3(...axes[v]),
-        d = a.clone().applyQuaternion(Q).y;
-      if (d > best.dot) best = { dot: d, axis: a };
+  // The recording that suits the strength of the throw and stays clear of the other pieces standing around
+  choose(name, power, posts = []) {
+    let best,
+      low = Infinity;
+    for (const r of this.sets[name]) {
+      const f = frames(r);
+      let cost = Math.abs(r.power - power) + Math.random() * 0.25 + (r === this.last ? 1 : 0);
+      for (const [x, z, rad] of posts)
+        for (let k = 0; k < f.length; k++)
+          for (const i of [0, 7]) {
+            const near = rad + 0.55 - Math.hypot(f[k][i] - x, f[k][i + 2] - z);
+            if (near > 0 && f[k][i + 1] < 1.7) cost += near * (k > f.length - 4 ? 6 : 0.4);
+          }
+      if (cost < low) [low, best] = [cost, r];
     }
-    return best;
+    return (this.last = best);
   }
-  async throw(vals, gsap, { hit, from, power }) {
+  async throw(vals, gsap, { hit, from, power, room }) {
     await this.ready;
     const hand = this.held ? this.at() : from,
-      sim = this.simulate({ x: hand.x, y: hand.y - this.y, z: hand.z }, power);
+      k = room ? SMALL : 1,
+      floor = room ? this.top : this.y,
+      name = room ? (room.corner ? 'corner' : 'side') : 'plaza',
+      start = PLACES[name].from,
+      // In the plaza the recording is turned to come from wherever the thrower stands
+      ry = room ? room.ry : Math.atan2(hand.x, hand.z) - Math.atan2(start.x, start.z),
+      c = Math.cos(ry),
+      s = Math.sin(ry),
+      ox = room?.x ?? 0,
+      oz = room?.z ?? 0,
+      turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry),
+      posts = room?.posts.map(p => p.map(v => v / k)),
+      r = this.choose(name, power, posts),
+      rec = frames(r),
+      // Slides from the shaking hand into the recording, so the dice never jump
+      ease = this.dice.map(d => (this.held ? d.position.clone() : null)),
+      A = new THREE.Quaternion(),
+      B = new THREE.Quaternion(),
+      at = new THREE.Vector3();
     this.held = 0;
-    if (!sim) return this.dice.forEach(d => (d.visible = false));
     this.dice.forEach((d, i) => {
       d.visible = true;
       gsap.killTweensOf(d.scale);
-      d.scale.setScalar(1);
-      d.userData.face.quaternion.setFromUnitVectors(new THREE.Vector3(...axes[vals[i]]), sim.ups[i].axis);
+      d.scale.setScalar(k);
+      d.userData.face.quaternion.setFromUnitVectors(this.axis(vals[i]), this.axis(r.up[i]));
     });
     const o = { f: 0 },
-      last = sim.rec.length - 1,
-      A = new THREE.Quaternion(),
-      B = new THREE.Quaternion();
+      place = () => {
+        const g = o.f >= r.end ? rec.length - 1 : Math.min(rec.length - 1, o.f / 2),
+          a = rec[Math.floor(g)],
+          b = rec[Math.ceil(g)],
+          u = g % 1;
+        this.dice.forEach((d, i) => {
+          const j = i * 7,
+            [x, y, z] = [0, 1, 2].map(n => (a[j + n] + (b[j + n] - a[j + n]) * u) * k);
+          at.set(ox + x * c + z * s, floor + y, oz - x * s + z * c);
+          if (ease[i] && o.f < 12) at.lerp(ease[i], (1 - o.f / 12) ** 2);
+          d.position.copy(at);
+          d.quaternion
+            .copy(A.fromArray(a, j + 3))
+            .slerp(B.fromArray(b, j + 3), u)
+            .normalize()
+            .premultiply(turn);
+        });
+      };
     let seen = 0;
+    place();
     await gsap.to(o, {
-      f: last,
-      duration: last / 60 / 1.15,
+      f: r.end,
+      duration: r.end / 60 / 1.15,
       ease: 'none',
       onUpdate: () => {
-        const f = Math.min(last, o.f | 0),
-          g = Math.min(last, f + 1),
-          k = o.f - f;
-        for (; seen < f; seen++)
-          for (let i = 0; i < 2; i++) {
-            const v0 = sim.rec[seen][i].v,
-              v1 = sim.rec[seen + 1][i].v;
-            if (v0 < -1.2 && v1 > v0 + 2) hit?.(Math.min(1, -v0 / 9));
-          }
-        this.dice.forEach((d, i) => {
-          const a = sim.rec[f][i],
-            b = sim.rec[g][i];
-          d.position.set(...a.p.map((x, j) => x + (b.p[j] - x) * k));
-          d.position.y += this.y;
-          d.quaternion.copy(A.set(...a.q)).slerp(B.set(...b.q), k);
-        });
+        for (; r.hits[seen]?.[0] <= o.f; seen++) hit?.(r.hits[seen][1]);
+        place();
       },
     });
   }

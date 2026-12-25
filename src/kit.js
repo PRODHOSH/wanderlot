@@ -14,13 +14,20 @@ export const shinyMat = new THREE.MeshPhysicalMaterial({
   clearcoat: 0.8,
   clearcoatRoughness: 0.2,
 });
-// Smooth vinyl, like a good collectable toy
-export const toyMat = new THREE.MeshPhysicalMaterial({
+// Soft clay for the travellers, and wet glossy eyes
+export const clothMat = new THREE.MeshPhysicalMaterial({
   vertexColors: true,
-  roughness: 0.44,
+  roughness: 0.62,
   metalness: 0,
-  clearcoat: 0.45,
-  clearcoatRoughness: 0.35,
+  sheen: 0.35,
+  sheenRoughness: 0.6,
+  sheenColor: new THREE.Color('#ffffff'),
+});
+export const eyeMat = new THREE.MeshPhysicalMaterial({
+  vertexColors: true,
+  roughness: 0.12,
+  clearcoat: 1,
+  clearcoatRoughness: 0.05,
 });
 export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 const M = new THREE.Matrix4(),

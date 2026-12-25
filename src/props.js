@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { Kit } from './kit.js';
-import { palm } from './landmarks.js';
 // Things that move, open or decorate: vehicles, boxes, money and street furniture.
 const PI = Math.PI;
 const tri = (pts, depth) => {
@@ -194,14 +193,14 @@ export function box(kind) {
     k = new Kit(),
     lid = new Kit();
   if (kind === 'surprise') {
-    const V = '#6a55c9',
-      Y = '#ffc845';
+    const V = '#ff6b4a',
+      Y = '#ffc62e';
     k.rbox(V, 1.3, 1.0, 1.3, 0, 0.5, 0, { rad: 0.05 })
       .rbox(Y, 0.27, 1.01, 1.33, 0, 0.5, 0, { rad: 0.02 })
       .rbox(Y, 1.33, 1.01, 0.27, 0, 0.5, 0, { rad: 0.02 })
       .rbox('#fff1c4', 1.14, 0.02, 1.14, 0, 1.0, 0, { rad: 0.008, glow: 1.25 });
     lid
-      .rbox('#7a65da', 1.46, 0.32, 1.46, 0, 0.12, 0, { rad: 0.06 })
+      .rbox('#ff7f61', 1.46, 0.32, 1.46, 0, 0.12, 0, { rad: 0.06 })
       .rbox(Y, 0.29, 0.335, 1.49, 0, 0.12, 0, { rad: 0.02 })
       .rbox(Y, 1.49, 0.335, 0.29, 0, 0.12, 0, { rad: 0.02 })
       .ball(Y, 0.13, 0, 0.38, 0, { n: 14 });
@@ -210,10 +209,10 @@ export function box(kind) {
         .torus(Y, 0.2, 0.065, s * 0.25, 0.46, 0, { s: [1.15, 0.8, 1.5], r: [0, 0, s * 0.35], n: 22 })
         .rbox(Y, 0.4, 0.05, 0.16, s * 0.3, 0.32, 0.18, { rad: 0.02, r: [0.3, s * 0.5, -s * 0.12] });
   } else {
-    const W = '#9b5a34',
-      M = '#4a3a4d';
+    const W = '#2a9fd6',
+      M = '#ffc62e';
     k.rbox(W, 1.5, 0.78, 1.0, 0, 0.39, 0, { rad: 0.05 });
-    for (const s of [-1, 0, 1]) k.box('#7f4526', 1.51, 0.02, 1.01, 0, 0.2 + (s + 1) * 0.19, 0);
+    for (const s of [-1, 0, 1]) k.box('#2389bb', 1.51, 0.02, 1.01, 0, 0.2 + (s + 1) * 0.19, 0);
     for (const s of [-1, 1]) k.rbox(M, 0.17, 0.8, 1.04, s * 0.56, 0.39, 0, { rad: 0.02 });
     k.rbox('#f0b93a', 0.26, 0.3, 0.06, 0, 0.64, 0.51, { rad: 0.03 }).box(
       '#3a2620',
@@ -296,7 +295,7 @@ export function lounger(color) {
     .cyl('#e04a30', 0.01, 0.01, 0.22, 0.75, 0.62, 0.2, { r: [0, 0, -0.35], n: 5 });
   return k.build();
 }
-// A banknote with a curl in it, printed with the suitcase mark
+// A banknote with a curl in it, printed with a W
 export function note() {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -314,11 +313,11 @@ export function note() {
   x.ellipse(128, 64, 44, 36, 0, 0, 7);
   x.fill();
   x.fillStyle = '#2f7a55';
-  x.font = '52px "Bagel Fat One"';
+  x.font = '600 54px "Fredoka Variable"';
   x.textAlign = 'center';
   x.textBaseline = 'middle';
   x.fillText('W', 128, 67);
-  x.font = '26px "Bagel Fat One"';
+  x.font = '600 27px "Fredoka Variable"';
   x.fillStyle = '#e9f3dd';
   x.fillText('$', 44, 40);
   x.fillText('$', 212, 92);
@@ -329,215 +328,6 @@ export function note() {
   for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 7) * 0.035);
   g.computeVertexNormals();
   return [g, new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.85 })];
-}
-const bench = (k, x, z, ry) =>
-  k.at(x, 0, z, ry, q => {
-    for (const a of [0, 1, 2]) q.box('#b98552', 0.46, 0.02, 0.045, 0, 0.13, a * 0.055 - 0.05);
-    for (const a of [0, 1]) q.box('#b98552', 0.46, 0.045, 0.018, 0, 0.19 + a * 0.06, -0.085);
-    for (const s of [-1, 1]) q.box('#3f4e56', 0.025, 0.13, 0.15, s * 0.19, 0.065, 0);
-  });
-const sitter = (k, x, z, ry, top, skin, hair) =>
-  k.at(x, 0, z, ry, q => {
-    q.add(new THREE.CapsuleGeometry(0.052, 0.09, 4, 10), top, 0, 0.27, 0)
-      .ball(skin, 0.055, 0, 0.42, 0.005, { n: 12 })
-      .ball(hair, 0.059, 0, 0.435, -0.012, { s: [1, 0.85, 1], n: 12 });
-    for (const s of [-1, 1])
-      q.add(new THREE.CapsuleGeometry(0.024, 0.1, 3, 8), '#40586b', s * 0.03, 0.19, 0.06, {
-        r: [PI / 2, 0, 0],
-      })
-        .add(new THREE.CapsuleGeometry(0.021, 0.1, 3, 8), '#40586b', s * 0.03, 0.1, 0.125)
-        .add(new THREE.CapsuleGeometry(0.017, 0.09, 3, 8), top, s * 0.068, 0.26, 0.045, { r: [-0.9, 0, 0] });
-  });
-const cafe = (k, x, z, c, ry = 0) =>
-  k.at(x, 0, z, ry, q => {
-    q.cyl('#d9cdb0', 0.62, 0.62, 0.02, 0, 0.012, 0, { n: 28 });
-    q.cyl('#fff6e4', 0.17, 0.17, 0.02, 0, 0.24, 0, { n: 18 })
-      .cyl('#6b7a82', 0.014, 0.014, 0.78, 0, 0.4, 0, { n: 6 })
-      .cyl('#ffffff', 0.025, 0.018, 0.04, 0.08, 0.27, 0.05, { n: 8 })
-      .cyl('#ffffff', 0.025, 0.018, 0.04, -0.07, 0.27, -0.05, { n: 8 });
-    for (let i = 0; i < 8; i++)
-      q.add(
-        new THREE.ConeGeometry(0.44, 0.17, 2, 1, true, i * 0.7854, 0.7854),
-        i % 2 ? '#fff6e4' : c,
-        0,
-        0.82,
-        0,
-      );
-    for (const s of [-1, 1])
-      q.box('#b98552', 0.13, 0.02, 0.13, s * 0.3, 0.15, 0).box(
-        '#b98552',
-        0.02,
-        0.17,
-        0.13,
-        s * 0.36,
-        0.23,
-        0,
-      );
-    sitter(q, -0.3, 0, PI / 2, c, '#d9a06f', '#2a1d18');
-    sitter(q, 0.3, 0, -PI / 2, '#f2efe8', '#f1c7a3', '#8a5a33');
-  });
-const stall = (k, x, z, ry, c, goods) =>
-  k.at(x, 0, z, ry, q => {
-    q.rbox('#b98552', 0.72, 0.22, 0.32, 0, 0.12, 0, { rad: 0.02 }).box(
-      '#e8d2a8',
-      0.76,
-      0.025,
-      0.38,
-      0,
-      0.245,
-      0.01,
-    );
-    for (const s of [-1, 1])
-      q.cyl('#8a5a3c', 0.013, 0.013, 0.66, s * 0.34, 0.34, 0.14, { n: 6 }).cyl(
-        '#8a5a3c',
-        0.013,
-        0.013,
-        0.74,
-        s * 0.34,
-        0.37,
-        -0.15,
-        { n: 6 },
-      );
-    for (let i = 0; i < 7; i++)
-      q.box(i % 2 ? '#fff6e4' : c, 0.112, 0.018, 0.5, (i - 3) * 0.112, 0.71, 0.02, { r: [0.22, 0, 0] });
-    for (let i = 0; i < 15; i++)
-      q.ball(goods[i % goods.length], 0.038, ((i % 5) - 2) * 0.13, 0.285, ((i / 5) | 0) * 0.09 - 0.08, {
-        n: 7,
-      });
-    sitter(q, 0, -0.26, 0, '#4e7a52', '#a8704a', '#15161a');
-  });
-const flowers = (k, x, z, r, cs) => {
-  k.cyl('#8a6a50', r, r * 1.05, 0.05, x, 0.025, z, { n: 18 }).cyl(
-    '#4f8f52',
-    r * 0.94,
-    r * 0.94,
-    0.03,
-    x,
-    0.055,
-    z,
-    { n: 18 },
-  );
-  for (let i = 0; i < 20; i++) {
-    const a = i * 2.4,
-      d = r * 0.86 * Math.sqrt((i + 0.5) / 20);
-    k.ball(cs[i % cs.length], 0.042, x + Math.sin(a) * d, 0.1, z + Math.cos(a) * d, {
-      s: [1, 0.75, 1],
-      n: 7,
-    });
-  }
-};
-// Fills the lawns between the landmarks. Every quarter has its own small scene.
-export function town(k) {
-  const spots = (a, fn) => k.at(0, 0, 0, a, fn);
-  spots(0.44, q => {
-    cafe(q, 0, 6.95, '#e04a30');
-    cafe(q, 0.95, 7.5, '#1f9d8a', 0.8);
-    flowers(q, -0.75, 7.55, 0.27, ['#ff8f86', '#ffd23f', '#ffffff']);
-  });
-  spots(1.13, q => {
-    stall(q, -0.45, 6.9, 0, '#e5a61f', ['#e04a30', '#f0a92e', '#7bb05a']);
-    stall(q, 0.5, 6.95, 0.1, '#1f9d8a', ['#f0a92e', '#d9578f', '#8fbf6a']);
-    bench(q, 0, 7.75, PI);
-  });
-  spots(2.01, q => {
-    // A duck pond with a small bridge
-    q.cyl('#d9cdb0', 0.98, 1.02, 0.05, 0, 0.025, 7.3, { n: 36 }).cyl(
-      '#3fa6bd',
-      0.88,
-      0.88,
-      0.02,
-      0,
-      0.055,
-      7.3,
-      { n: 36 },
-    );
-    for (let i = 0; i < 7; i++)
-      q.box('#b98552', 0.1, 0.03, 0.34, (i - 3) * 0.13, 0.16 + Math.cos((i - 3) * 0.42) * 0.1, 7.3, {
-        r: [0, 0, -(i - 3) * 0.13],
-      });
-    for (const [x, z] of [
-      [-0.5, 6.85],
-      [0.42, 7.75],
-      [0.5, 6.95],
-    ])
-      q.ball('#ffffff', 0.06, x, 0.09, z, { s: [0.8, 0.7, 1.3], n: 10 })
-        .ball('#ffffff', 0.032, x, 0.155, z + 0.055, { n: 8 })
-        .ball('#f0932e', 0.014, x, 0.15, z + 0.09, { n: 6 });
-    bench(q, 1.25, 7.3, -PI / 2);
-  });
-  spots(2.7, q => {
-    cafe(q, 0, 7.05, '#6a55c9');
-    flowers(q, 0.9, 7.25, 0.3, ['#c9a2f2', '#ffffff', '#ff8f86']);
-    bench(q, -0.9, 7.35, 2.6);
-  });
-  spots(3.58, q => {
-    // A playground: slide, swings and a sand pit
-    q.cyl('#ecd29a', 0.9, 0.9, 0.02, 0, 0.012, 7.25, { n: 32 });
-    for (const s of [-1, 1])
-      for (const z of [-0.12, 0.12])
-        q.cyl('#e04a30', 0.016, 0.016, 0.5, -0.4 + s * 0.12, 0.25, 7.3 + z, { n: 6 });
-    q.box('#e5a61f', 0.3, 0.025, 0.3, -0.4, 0.48, 7.3).box('#3f9fd8', 0.2, 0.02, 0.72, -0.4, 0.27, 7.72, {
-      r: [0.68, 0, 0],
-    });
-    for (const s of [-1, 1]) q.cyl('#1f9d8a', 0.016, 0.016, 0.6, 0.42 + s * 0.3, 0.3, 7.2, { n: 6 });
-    q.cyl('#1f9d8a', 0.016, 0.016, 0.62, 0.42, 0.6, 7.2, { r: [0, 0, PI / 2], n: 6 });
-    for (const s of [-1, 1])
-      q.box('#e5a61f', 0.14, 0.018, 0.08, 0.42 + s * 0.13, 0.16, 7.2 + s * 0.06).cyl(
-        '#6b7a82',
-        0.005,
-        0.005,
-        0.44,
-        0.42 + s * 0.13,
-        0.38,
-        7.2 + s * 0.03,
-        { r: [s * 0.13, 0, 0], n: 4 },
-      );
-    sitter(q, 0.55, 7.26, 0, '#e04a30', '#e8b48c', '#4b3022');
-  });
-  spots(4.27, q => {
-    stall(q, 0.45, 6.92, 0, '#d9578f', ['#ffffff', '#ff8f86', '#c9a2f2']);
-    stall(q, -0.5, 6.95, -0.1, '#3f9fd8', ['#ffd23f', '#e04a30', '#ffffff']);
-    flowers(q, 0, 7.75, 0.25, ['#ffd23f', '#e04a30']);
-  });
-  spots(5.15, q => {
-    // A bandstand
-    q.cyl('#e9dfc8', 0.62, 0.68, 0.1, 0, 0.05, 7.25, { n: 8 });
-    for (let i = 0; i < 8; i++)
-      q.cyl('#ffffff', 0.018, 0.018, 0.62, Math.sin(i * 0.785) * 0.5, 0.4, 7.25 + Math.cos(i * 0.785) * 0.5, {
-        n: 6,
-      });
-    q.add(new THREE.ConeGeometry(0.7, 0.32, 8), '#1f9d8a', 0, 0.86, 7.25).ball(
-      '#f0b93a',
-      0.04,
-      0,
-      1.04,
-      7.25,
-      { n: 8 },
-    );
-    q.at(0, 0.1, 7.25, 0, z => {
-      sitter(z, -0.18, 0.05, 0.3, '#c94f3f', '#7a4d33', '#15161a');
-      sitter(z, 0.18, 0.05, -0.3, '#40639c', '#f1c7a3', '#b9b4ad');
-    });
-    bench(q, -0.95, 7.0, 0.8);
-  });
-  spots(5.84, q => {
-    cafe(q, 0.2, 7.0, '#e5a61f');
-    flowers(q, -0.7, 7.2, 0.3, ['#ff8f86', '#ffffff', '#ffd23f']);
-    palm(q, 0.95, 7.5, 0.8);
-  });
-  // Lamps, bins and hedges beside the square footpath
-  for (let s = 0; s < 4; s++)
-    k.at(0, 0, 0, (s * PI) / 2, q => {
-      for (let i = -3; i < 4; i++) {
-        const x = i * 2.6 + 1.3;
-        if (Math.abs(x) > 8.2) continue;
-        q.cyl('#3f4e56', 0.016, 0.024, 0.66, x, 0.33, 9.12, { n: 6 }).ball('#ffe2a6', 0.055, x, 0.69, 9.12, {
-          glow: 1.5,
-          n: 10,
-        });
-        q.rbox('#5f9a52', 0.8, 0.16, 0.14, x + 0.85, 0.08, 9.1, { rad: 0.05 });
-      }
-    });
 }
 // One airport lot, drawn around the origin: terminal, jet bridge, tower, apron and ground crew
 export function airport(q, tail) {

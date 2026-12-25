@@ -7,12 +7,13 @@ import {
   PRISON,
   HOUSES,
   HOTELS,
-  RENT_MULT,
   AIRPORT_RENT,
   CARDS,
   RULES,
 } from './data.js';
 // Pure rules. State is plain JSON; apply() returns { state, events } and never touches the screen.
+// Raised when the board changes. A game saved on an older board cannot carry on, since its deeds would move.
+export const BOARD = 2;
 const clone = x => JSON.parse(JSON.stringify(x));
 function rnd(s) {
   s.seed = (s.seed + 0x6d2b79f5) | 0;
@@ -32,6 +33,8 @@ export const hasSet = (s, p, d) => group(d).every(i => s.deeds[i]?.owner === p);
 export const alive = s => s.players.filter(p => !p.out);
 export const mortgageValue = i => SPACES[i].price / 2;
 export const redeemCost = i => Math.ceil((SPACES[i].price * 55) / 100);
+// Whoever receives a mortgaged card pays the bank a tenth of the loan straight away
+export const moveFee = i => Math.ceil((SPACES[i].price * 5) / 100);
 export const buildCost = i => DISTRICTS[SPACES[i].district].build;
 // The bank's stock is derived from the board, so it can never drift out of step.
 export function stock(s) {
@@ -58,7 +61,7 @@ export function rentFor(s, i, dice = 7) {
   if (sp.kind === 'airport') r = AIRPORT_RENT[count('airport')];
   else if (sp.kind === 'company') r = dice * (count('company') === 2 ? 10 : 4);
   else {
-    r = Math.round((sp.price * RENT_MULT[d.level]) / 2) * 2;
+    r = sp.rent[d.level];
     if (!d.level && s.rules.double && hasSet(s, d.owner, sp.district)) r *= 2;
   }
   return r;
@@ -72,8 +75,7 @@ export function cardCash(s, p, c) {
     each = [
       [c.house, houses],
       [c.hotel, hotels],
-      [c.deed, mine.length],
-      [c.head, alive(s).length - 1],
+      [Math.min(0, c.each ?? 0), alive(s).length - 1],
     ];
   return each.reduce((sum, [rate = 0, count]) => sum + rate * count, c.cash ?? 0);
 }
@@ -88,6 +90,7 @@ export function newGame(players, { seed = Date.now() | 0, limit = 0, cash = 1500
     ),
     ids = players.map((_, i) => i);
   return {
+    v: BOARD,
     seed,
     limit,
     rules: R,
@@ -95,6 +98,8 @@ export function newGame(players, { seed = Date.now() | 0, limit = 0, cash = 1500
     cur: 0,
     order: ids,
     throws: {},
+    ranks: {},
+    todo: R.order ? ids : [],
     phase: R.order ? 'order' : 'roll',
     dice: null,
     doubles: 0,
@@ -112,6 +117,7 @@ export function newGame(players, { seed = Date.now() | 0, limit = 0, cash = 1500
       id,
       name: p.name,
       token: p.token,
+      wear: p.wear,
       color: p.color,
       bot: !!p.bot,
       cash,
@@ -151,9 +157,12 @@ export function canPawn(s, p, i) {
   const d = s.deeds[i];
   return s.rules.mortgage && !!d && d.owner === p && !d.pawned && bare(i)(s);
 }
+export const tradeFee = (s, cards) => cards.reduce((n, i) => n + (s.deeds[i]?.pawned ? moveFee(i) : 0), 0);
 export function tradeOk(s, from, t) {
   const amt = x => Number.isInteger(x) && x >= 0,
-    B = s.players[t.to];
+    A = s.players[from],
+    B = s.players[t.to],
+    { givePass = 0, getPass = 0 } = t;
   // The id must be a real number: "0" would find a player but could never match whose turn it is.
   if (
     !Number.isInteger(t.to) ||
@@ -162,20 +171,28 @@ export function tradeOk(s, from, t) {
     t.to === from ||
     !amt(t.giveCash) ||
     !amt(t.getCash) ||
+    !amt(givePass) ||
+    !amt(getPass) ||
     !Array.isArray(t.give) ||
     !Array.isArray(t.get)
   )
     return false;
   if (
-    t.giveCash > s.players[from].cash ||
+    t.giveCash > A.cash ||
     t.getCash > B.cash ||
+    givePass > A.passes ||
+    getPass > B.passes ||
     new Set(t.give).size !== t.give.length ||
     new Set(t.get).size !== t.get.length
   )
     return false;
   const free = (i, p) => Number.isInteger(i) && s.deeds[i]?.owner === p && bare(i)(s);
   return (
-    t.give.every(i => free(i, from)) && t.get.every(i => free(i, t.to)) && t.give.length + t.get.length > 0
+    t.give.every(i => free(i, from)) &&
+    t.get.every(i => free(i, t.to)) &&
+    t.give.length + t.get.length + givePass + getPass > 0 &&
+    A.cash - t.giveCash + t.getCash >= tradeFee(s, t.get) &&
+    B.cash - t.getCash + t.giveCash >= tradeFee(s, t.give)
   );
 }
 export function apply(prev, a) {
@@ -224,6 +241,17 @@ export function apply(prev, a) {
       ev.push({ t: 'debt', p, n, why });
     }
   };
+  const rivals = p => alive(s).filter(q => q.id !== p);
+  const payAll = (p, each, why) => {
+    const n = each * rivals(p).length;
+    if (P[p].cash < n) {
+      s.debt = { p, to: null, n, why, each };
+      s.phase = 'debt';
+      return ev.push({ t: 'debt', p, n, why });
+    }
+    rivals(p).forEach(q => xfer(p, q.id, each, why));
+    settleTurn();
+  };
   const jail = p => {
     ev.push({ t: 'jail', p, from: P[p].pos });
     P[p].pos = PRISON;
@@ -250,14 +278,15 @@ export function apply(prev, a) {
     Object.assign(s, { cur: s.order[k], phase: 'roll', doubles: 0, again: false, traded: 0, dice: null });
     ev.push({ t: 'turn', p: s.cur });
   };
-  const walk = (p, steps) => {
+  const walk = (p, steps, sent) => {
     const from = P[p].pos;
     P[p].pos = (from + steps + N) % N;
     ev.push({ t: 'move', p, from, steps });
     if (steps > 0 && from + steps >= N) cash(p, GO_PAY, 'Start');
-    arrive(p);
+    arrive(p, sent);
   };
-  const arrive = p => {
+  // `sent` means a card asked for the next airport or company, where the rent is higher
+  const arrive = (p, sent) => {
     const i = P[p].pos,
       sp = SPACES[i],
       d = s.deeds[i];
@@ -268,12 +297,18 @@ export function apply(prev, a) {
         return;
       }
       if (d.owner === p) return settleTurn();
-      const n = rentFor(s, i, s.dice[0] + s.dice[1]);
+      let n = rentFor(s, i, s.dice[0] + s.dice[1]);
+      if (n && sent && sp.kind === 'airport') n *= 2;
+      if (n && sent && sp.kind === 'company') {
+        const d = [1 + int(s, 6), 1 + int(s, 6)];
+        ev.push({ t: 'dice', p, d, rent: true });
+        n = 10 * (d[0] + d[1]);
+      }
       if (!n) ev.push({ t: 'norent', p, i });
       return charge(p, d.owner, n, sp.name);
     }
     if (sp.kind === 'goprison') return jail(p);
-    if (sp.kind === 'tax') return charge(p, null, sp.flat ?? Math.round((P[p].cash * sp.pct) / 100), sp.name);
+    if (sp.kind === 'tax') return charge(p, null, sp.flat, sp.name);
     if (sp.kind === 'vacation' && s.rules.vacation && s.pot) {
       const n = s.pot;
       s.pot = 0;
@@ -283,7 +318,9 @@ export function apply(prev, a) {
       const all = CARDS[sp.kind],
         deck = s.decks[sp.kind];
       if (!deck.length) {
-        deck.push(...all.keys());
+        // A free pass stays out of the deck while somebody is keeping it
+        const kept = (s.kept ?? []).includes(sp.kind);
+        deck.push(...[...all.keys()].filter(k => !(kept && all[k].pass)));
         for (let k = deck.length - 1; k; k--) {
           const j = int(s, k + 1);
           [deck[k], deck[j]] = [deck[j], deck[k]];
@@ -293,14 +330,18 @@ export function apply(prev, a) {
         c = all[k];
       const n = cardCash(s, p, c);
       ev.push({ t: 'card', p, deck: sp.kind, k, n });
+      if (c.each < 0) return payAll(p, -c.each, sp.name);
       if (n < 0) return charge(p, null, -n, sp.name);
       if (n > 0) cash(p, n, sp.name);
       if (c.each)
         for (const q of alive(s)) if (q.id !== p && q.cash) xfer(q.id, p, Math.min(c.each, q.cash), sp.name);
-      if (c.pass) P[p].passes++;
+      if (c.pass) {
+        P[p].passes++;
+        (s.kept ??= []).push(sp.kind);
+      }
       if (c.jail) return jail(p);
       if (c.to != null) return walk(p, (c.to - i + N) % N);
-      if (c.near) return walk(p, stepsTo(i, c.near));
+      if (c.near) return walk(p, stepsTo(i, c.near), true);
       if (c.step) return walk(p, c.step);
     }
     settleTurn();
@@ -313,19 +354,36 @@ export function apply(prev, a) {
   };
   const nextBid = () => {
     const A = s.auction;
+    // Nobody is asked for a bid they cannot pay
+    for (const p of A.in.filter(p => p !== A.by && P[p].cash <= A.bid)) {
+      A.in = A.in.filter(x => x !== p);
+      ev.push({ t: 'pass', p });
+    }
     if (!A.in.length || (A.in.length === 1 && A.by != null)) {
       s.auction = null;
       if (A.by != null) grant(A.by, A.i, A.bid, 'auction');
       else ev.push({ t: 'nosale', i: A.i });
-      return settleTurn();
+      return s.sale ? clear() : settleTurn();
     }
     let k = s.order.indexOf(A.turn);
     do k = (k + 1) % s.order.length;
     while (!A.in.includes(s.order[k]));
     A.turn = s.order[k];
   };
-  const own = () => {
-    if (s.trade || !['roll', 'manage', 'debt'].includes(s.phase)) bad('Not now');
+  const open = i => {
+    s.auction = { i, bid: 0, by: null, in: alive(s).map(p => p.id), turn: s.cur };
+    s.phase = 'auction';
+    ev.push({ t: 'auction', i });
+    nextBid();
+  };
+  // Cities left behind by someone who went bankrupt to the bank are auctioned one by one, then play moves on
+  const clear = () => {
+    if (s.sale.length) return open(s.sale.shift());
+    delete s.sale;
+    next();
+  };
+  const own = (...also) => {
+    if (s.trade || !['roll', 'manage', ...also].includes(s.phase)) bad('Not now');
   };
   switch (a.type) {
     case 'roll': {
@@ -334,13 +392,33 @@ export function apply(prev, a) {
         dbl = d[0] === d[1];
       ev.push({ t: 'dice', p: a.p, d });
       if (s.phase === 'order') {
-        s.throws[a.p] = d[0] + d[1];
-        ev.push({ t: 'threw', p: a.p, n: d[0] + d[1] });
-        if (a.p < P.length - 1) {
-          s.cur++;
+        let n = d[0] + d[1];
+        const by = (x, y) => {
+          const k = s.ranks[x].findIndex((r, j) => r !== s.ranks[y][j]);
+          return k < 0 ? 0 : (s.ranks[y][k] ?? 0) - s.ranks[x][k];
+        };
+        // Bots throw right after the person before them, so nobody sits and watches
+        do {
+          const p = s.todo[0];
+          s.todo = s.todo.slice(1);
+          s.throws[p] = n;
+          (s.ranks[p] ??= []).push(n);
+          ev.push({ t: 'threw', p, n });
+          if (!s.todo.length) {
+            s.order = P.map(q => q.id).sort((x, y) => by(x, y) || x - y);
+            const tied = s.order.filter(q => !by(s.order[0], q));
+            // A tie for first place is thrown again
+            if (tied.length > 1) {
+              s.todo = tied;
+              ev.push({ t: 'tie', who: tied });
+            }
+          }
+          n = 2 + int(s, 6) + int(s, 6);
+        } while (P[s.todo[0]]?.bot);
+        if (s.todo.length) {
+          s.cur = s.todo[0];
           break;
         }
-        s.order = P.map(p => p.id).sort((x, y) => s.throws[y] - s.throws[x] || x - y);
         s.cur = s.order[0];
         s.phase = 'roll';
         ev.push({ t: 'order', order: s.order }, { t: 'turn', p: s.cur });
@@ -383,6 +461,7 @@ export function apply(prev, a) {
       if (a.pass) {
         if (!me.passes) bad('You have no free pass');
         me.passes--;
+        s.kept?.shift();
       } else {
         if (me.cash < FINE) bad('Not enough money');
         xfer(a.p, null, FINE, 'Prison fine');
@@ -405,16 +484,13 @@ export function apply(prev, a) {
         settleTurn();
         break;
       }
-      s.auction = { i: me.pos, bid: 0, by: null, in: alive(s).map(p => p.id), turn: a.p };
-      s.phase = 'auction';
-      ev.push({ t: 'auction', i: me.pos });
-      nextBid();
+      open(me.pos);
       break;
     }
     case 'bid': {
       if (s.phase !== 'auction') bad('No auction');
       const A = s.auction;
-      if (!Number.isInteger(a.n) || a.n < A.bid + 10 || a.n > me.cash) bad('That bid does not work');
+      if (!Number.isInteger(a.n) || a.n <= A.bid || a.n > me.cash) bad('That bid does not work');
       A.bid = a.n;
       A.by = a.p;
       ev.push({ t: 'bid', p: a.p, n: a.n });
@@ -430,14 +506,14 @@ export function apply(prev, a) {
     }
     case 'build': {
       own();
-      if (s.phase === 'debt' || !canBuild(s, a.p, a.i)) bad('You cannot build there now');
+      if (!canBuild(s, a.p, a.i)) bad('You cannot build there now');
       const n = buildCost(a.i);
       me.cash -= n;
       ev.push({ t: 'build', p: a.p, i: a.i, level: ++s.deeds[a.i].level, total: me.cash, n });
       break;
     }
     case 'sell': {
-      own();
+      own('debt', 'buy');
       if (!canSell(s, a.p, a.i)) bad('Sell evenly across the country');
       const n = sellValue(s, a.i);
       s.deeds[a.i].level = sellTo(s, a.i);
@@ -446,7 +522,7 @@ export function apply(prev, a) {
       break;
     }
     case 'pawn': {
-      own();
+      own('debt', 'buy');
       if (!canPawn(s, a.p, a.i)) bad('You cannot mortgage that');
       s.deeds[a.i].pawned = true;
       me.cash += mortgageValue(a.i);
@@ -456,8 +532,7 @@ export function apply(prev, a) {
     case 'redeem': {
       own();
       const d = s.deeds[a.i];
-      if (s.phase === 'debt' || d?.owner !== a.p || !d.pawned || me.cash < redeemCost(a.i))
-        bad('You cannot pay that off');
+      if (d?.owner !== a.p || !d.pawned || me.cash < redeemCost(a.i)) bad('You cannot pay that off');
       d.pawned = false;
       me.cash -= redeemCost(a.i);
       ev.push({ t: 'redeem', p: a.p, i: a.i, total: me.cash, n: redeemCost(a.i) });
@@ -465,9 +540,13 @@ export function apply(prev, a) {
     }
     case 'settle': {
       const d = s.debt;
-      if (s.phase !== 'debt') bad('You have no debt');
+      if (s.trade || s.phase !== 'debt') bad('You have no debt');
       if (me.cash < d.n) bad('You are still short');
       s.debt = null;
+      if (d.each) {
+        payAll(d.p, d.each, d.why);
+        break;
+      }
       xfer(d.p, d.to, d.n, d.why);
       if (d.steps) {
         me.jail = 0;
@@ -477,28 +556,36 @@ export function apply(prev, a) {
       break;
     }
     case 'bankrupt': {
-      own();
-      const to = s.debt?.to ?? null;
+      own('debt');
+      const to = s.debt?.to ?? null,
+        left = owns(s, a.p),
+        fee = tradeFee(s, left);
       let c = me.cash;
-      for (const i of owns(s, a.p)) {
+      for (const i of left) {
         const d = s.deeds[i];
         if (d.level) c += (d.level * buildCost(i)) / 2;
         if (to == null) delete s.deeds[i];
         else s.deeds[i] = { owner: to, level: 0, pawned: d.pawned };
       }
-      if (to != null) P[to].cash += c;
+      if (to != null) {
+        P[to].cash += c;
+        P[to].passes += me.passes;
+      } else s.kept?.splice(0, me.passes);
       Object.assign(me, { cash: 0, out: true, jail: 0, passes: 0 });
       s.debt = null;
       ev.push({ t: 'out', p: a.p, to });
-      next();
+      if (to != null && fee) cash(to, -Math.min(fee, P[to].cash), 'mortgage fees');
+      if (to == null && s.rules.auction && left.length && alive(s).length > 1) {
+        s.sale = left;
+        clear();
+      } else next();
       break;
     }
     case 'offer': {
-      own();
-      if (s.phase === 'debt') bad('Settle your debt first');
+      own('debt');
       if (s.traded >= 3) bad('Three offers per turn');
-      const { to, give, get, giveCash, getCash } = a,
-        t = { from: a.p, to, give, get, giveCash, getCash };
+      const { to, give, get, giveCash, getCash, givePass = 0, getPass = 0 } = a,
+        t = { from: a.p, to, give, get, giveCash, getCash, givePass, getPass };
       if (!tradeOk(s, a.p, t)) bad('That trade is not possible');
       s.trade = clone(t);
       s.traded++;
@@ -509,13 +596,21 @@ export function apply(prev, a) {
       const t = s.trade;
       if (!t) bad('No offer');
       s.trade = null;
+      const { from, to, ...deal } = t,
+        fees = [
+          [from, tradeFee(s, t.get)],
+          [to, tradeFee(s, t.give)],
+        ];
       if (a.yes) {
-        P[t.from].cash += t.getCash - t.giveCash;
-        P[t.to].cash += t.giveCash - t.getCash;
+        P[from].cash += t.getCash - t.giveCash;
+        P[to].cash += t.giveCash - t.getCash;
+        P[from].passes += (t.getPass ?? 0) - (t.givePass ?? 0);
+        P[to].passes += (t.givePass ?? 0) - (t.getPass ?? 0);
         t.give.forEach(i => (s.deeds[i].owner = t.to));
         t.get.forEach(i => (s.deeds[i].owner = t.from));
       }
-      ev.push({ t: 'answer', yes: !!a.yes, from: t.from, to: t.to, give: t.give, get: t.get });
+      ev.push({ t: 'answer', yes: !!a.yes, from, to, ...deal });
+      if (a.yes) for (const [p, n] of fees) if (n) cash(p, -n, 'mortgage fees');
       break;
     }
     case 'end': {

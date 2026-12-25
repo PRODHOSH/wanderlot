@@ -9,13 +9,13 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Kit } from './kit.js';
 import { makeBuilding } from './actors.js';
-import { animate, makeToken, mood } from './characters.js';
-import { airport, balloon, box, crate, helicopter, lounger, makeJet, note, town } from './props.js';
+import { animate, known, makeToken, mood } from './characters.js';
+import { airport, balloon, box, crate, helicopter, lounger, makeJet, note } from './props.js';
 import { Dice } from './dice.js';
 import { SPACES, N, SIDE, DISTRICTS } from '../game/data.js';
-import { drawTile, glyph, pic, KIND } from './tiles.js';
-import { MARK } from './icons.js';
-import { landmark, palm, townhouse, wheel, carGeo, piece, cage, corner } from './landmarks.js';
+import { drawTile, KIND } from './tiles.js';
+import { iconOf } from './icons.js';
+import { landmark, palm, piece, cage, corner } from './landmarks.js';
 const L = 13.875,
   TW = 23.6 / 9,
   TOP = 0.3,
@@ -127,7 +127,7 @@ export class World {
     this.decks();
     this.life();
     this.air();
-    this.dice = new Dice(this.scene, 0.42);
+    this.dice = new Dice(this.scene, 0.42, TOP);
     this.fx();
     this.post();
     this.input();
@@ -135,6 +135,11 @@ export class World {
     this.box = el;
     new ResizeObserver(() => this.resize()).observe(el);
     this.resize();
+    // A graphics card that gives up must not take the game with it
+    r.domElement.addEventListener('webglcontextlost', e => {
+      e.preventDefault();
+      this.onLost?.();
+    });
     this.clock = performance.now();
     this.run(true);
   }
@@ -142,7 +147,8 @@ export class World {
     if (this.on === on) return;
     this.on = on;
     this.clock = performance.now();
-    this.box.style.visibility = on ? '' : 'hidden';
+    // Stopped, the last picture stays up, softly out of focus, as the backdrop of whatever comes in front
+    this.box.classList.toggle('still', !on);
     this.r.setAnimationLoop(on ? () => this.frame() : null);
     if (on) this.resize();
   }
@@ -312,27 +318,16 @@ export class World {
     this.islets = [];
     this.clouds = [];
   }
-  tree(k, x, z, s, rnd, y = -0.12) {
-    const c = ['#5f9a52', '#7bb05a', '#e58a55', '#f0b0b8', '#4f8a5e'][(rnd() * 5) | 0];
-    k.cyl('#6b4433', 0.07 * s, 0.13 * s, 1 * s, x, y + 0.5 * s, z, { n: 6 });
-    for (const [a, b, d, r] of [
-      [0, 1.25, 0, 0.5],
-      [0.3, 1, 0.1, 0.36],
-      [-0.28, 1.02, -0.12, 0.38],
-      [0.05, 1.6, 0.05, 0.34],
-    ])
-      k.ball(c, r * s, x + a * s, y + b * s, z + d * s, { n: 9 });
-  }
   board() {
     this.tiles = [];
-    const wood = new THREE.MeshStandardMaterial({ color: '#e9e0cb', roughness: 0.6 }),
+    const wood = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 }),
       k = new Kit();
     SPACES.forEach((sp, i) => {
       const p = pose(i),
         g = new THREE.Group();
       g.position.set(p.x, 0, p.z);
       g.rotation.y = p.ry;
-      const w = p.corner ? 4 : TW - 0.09,
+      const w = p.corner ? 4 : TW - 0.1,
         d = 4,
         c = document.createElement('canvas'),
         q = this.low ? 0.7 : 1.35;
@@ -344,12 +339,14 @@ export class World {
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 12;
-      const img = new Image();
-      img.onload = () => {
-        drawTile(x, sp, w, d, img);
-        t.needsUpdate = true;
-      };
-      img.src = pic(sp);
+      if (!sp.district) {
+        const img = new Image();
+        img.onload = () => {
+          drawTile(x, sp, w, d, img);
+          t.needsUpdate = true;
+        };
+        img.src = iconOf(sp);
+      }
       const top = new THREE.MeshStandardMaterial({ map: t, roughness: 0.82 }),
         m = new THREE.Mesh(slab(w, d), [wood, top]);
       m.position.y = TOP - 0.1;
@@ -432,7 +429,6 @@ export class World {
   city() {
     const G = 0.3,
       k = new Kit(),
-      R = 5.45,
       big = [
         [0, 7.15],
         [1, 9.6],
@@ -453,26 +449,12 @@ export class World {
       m.receiveShadow = true;
       this.scene.add(m);
     };
-    // The plaza, where the dice land, and the ring road around it
-    disc(0, 3.62, G + 0.125, '#1f5561', 0.75);
-    disc(3.6, 4.82, G, '#e2d5b6');
-    disc(4.8, 4.88, G + 0.03, '#f4eedd');
-    disc(4.87, 6.03, G - 0.005, '#4a5a63');
-    disc(6.02, 6.1, G + 0.03, '#f4eedd');
+    // The plaza, where the dice land when everybody throws for order, and a footpath around it
+    disc(0, 3.62, G + 0.125, '#dccba6', 0.8);
+    disc(3.6, 6.1, G, '#efe6d2');
     k.cyl('#c9b98f', 3.62, 3.72, 0.13, 0, G + 0.025, 0, { n: 72 });
     // A low brass rim keeps the dice in the plaza
     k.torus('#d9a441', 3.5, 0.1, 0, G + 0.2, 0, { r: [PI / 2, 0, 0], s: [1, 1, 1.7], n: 96 });
-    for (let i = 0; i < 40; i++) {
-      const a = (i / 40) * 6.283;
-      k.box('#9fb2b8', 0.035, 0.008, 0.32, Math.sin(a) * R, G + 0.025, Math.cos(a) * R, {
-        r: [0, a + PI / 2, 0],
-      });
-    }
-    for (let s = 0; s < 8; s++) {
-      const a = ((s + 0.5) * PI) / 4;
-      for (let j = -3; j < 4; j++)
-        k.at(0, 0, 0, a, q => q.box('#c3d0d4', 0.085, 0.009, 0.95, j * 0.15, G + 0.027, R));
-    }
     {
       const c = document.createElement('canvas');
       c.width = c.height = 512;
@@ -484,16 +466,9 @@ export class World {
         c.getContext('2d').drawImage(im, 0, 0, 512, 512);
         t.needsUpdate = true;
       };
-      im.src =
-        'data:image/svg+xml,' +
-        encodeURIComponent(
-          MARK.replace(
-            '<svg ',
-            '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" ',
-          ).replaceAll('currentColor', '#eaf2f5'),
-        );
+      im.src = './brand/mark.webp';
       const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.9, 2.9).rotateX(-PI / 2),
+        new THREE.PlaneGeometry(3.6, 3.6).rotateX(-PI / 2),
         new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.8 }),
       );
       this.crest = m;
@@ -505,23 +480,12 @@ export class World {
       const a = (n * PI) / 4;
       k.at(Math.sin(a) * d, G, Math.cos(a) * d, a, q => landmark(q, order[i]), n % 2 ? 1 : 0.86);
     });
-    // Rows of town houses between the landmarks, and trees along the road
-    for (let s = 0; s < 8; s++)
-      for (let j = 0; j < 2; j++) {
-        const side = Math.floor((s + 1) / 2) % 4,
-          u = (s % 2 ? -1 : 1) * (2.55 + j * 0.82),
-          a = (side * PI) / 2;
-        if (Math.abs(u) > 4.4 || s === 2 || s === 6) continue; // the two card decks stand here
-        const c = Math.cos(a),
-          z = Math.sin(a),
-          d = 8.35;
-        k.at(u * c + d * z, G, -u * z + d * c, a + PI, q => townhouse(q, s * 3 + j));
-      }
+    // A ring of trees along the path
     for (let i = 0; i < 24; i++) {
       const a = ((i + 0.5) / 24) * 6.283,
         d = 6.35,
         near = (Math.abs(((a / (PI / 4) + 0.5) % 1) - 0.5) * PI) / 4;
-      if (near < 0.13 || false) continue;
+      if (near < 0.13) continue;
       const x = Math.sin(a) * d,
         z = Math.cos(a) * d;
       k.cyl('#8a6a50', 0.025, 0.035, 0.3, x, G + 0.15, z, { n: 6 }).ball(
@@ -533,41 +497,10 @@ export class World {
         { s: [1, 1.15, 1], n: 11 },
       );
     }
-    for (let i = 0; i < 16; i++) {
-      const a = ((i + 0.5) / 16) * 6.283,
-        x = Math.sin(a) * 4.62,
-        z = Math.cos(a) * 4.62;
-      k.cyl('#3f4e56', 0.018, 0.026, 0.72, x, G + 0.36, z, { n: 8 }).ball('#ffe2a6', 0.065, x, G + 0.76, z, {
-        glow: 1.7,
-        n: 12,
-      });
-    }
-    k.at(0, G, 0, 0, town);
-    this.mill = wheel();
-    this.mill.position.set(5.35, G, 8.05);
-    this.mill.scale.setScalar(0.72);
-    this.mill.rotation.y = PI + 0.35;
-    this.scene.add(this.mill);
     this.scene.add(k.build());
     this.lamps = new THREE.PointLight('#ffb066', 0, 22, 1.6);
     this.lamps.position.set(0, 5, 0);
     this.scene.add(this.lamps);
-    const n = this.low ? 10 : 18;
-    this.cars = new THREE.InstancedMesh(
-      carGeo(),
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1 }),
-      n,
-    );
-    this.cars.castShadow = true;
-    this.cars.frustumCulled = false;
-    this.cd = Array.from({ length: n }, (_, i) => {
-      this.cars.setColorAt(
-        i,
-        new THREE.Color(['#d9443a', '#f2f3f1', '#e9b23a', '#3b78c9', '#40505a', '#4fa08c'][i % 6]),
-      );
-      return { lane: i % 2 ? 1 : -1, a: (i / n) * 6.283 };
-    });
-    this.scene.add(this.cars);
   }
   // The two card decks, each a stack on its own little stand facing the board
   decks() {
@@ -583,29 +516,21 @@ export class World {
       c.width = 384;
       c.height = 512;
       const x = c.getContext('2d');
-      x.fillStyle = '#fbf6ea';
+      x.fillStyle = '#ffffff';
       x.fillRect(0, 0, 384, 512);
-      x.fillStyle = { surprise: '#6a55c9', treasure: '#c98a1b' }[kind];
-      x.beginPath();
-      x.roundRect(22, 22, 340, 468, 26);
-      x.fill();
-      x.strokeStyle = 'rgba(255,255,255,.5)';
-      x.lineWidth = 5;
-      x.setLineDash([16, 12]);
-      x.beginPath();
-      x.roundRect(42, 42, 300, 428, 16);
-      x.stroke();
-      glyph(x, kind, 192, 256, 104, '#fff');
       const map = new THREE.CanvasTexture(c);
       map.colorSpace = THREE.SRGBColorSpace;
       map.anisotropy = 8;
+      const im = new Image();
+      im.onload = () => {
+        x.drawImage(im, 62, 126, 260, 260);
+        map.needsUpdate = true;
+      };
+      im.src = iconOf({ kind });
       const back = new THREE.MeshStandardMaterial({ map, roughness: 0.55 }),
         mats = [edge, edge, back, edge, edge, edge],
         g = new THREE.Group(),
-        stand = new Kit()
-          .rbox('#fbf6ea', W + 0.5, 0.2, H + 0.5, 0, 0.1, 0, { rad: 0.07 })
-          .rbox(KIND[kind], W + 0.28, 0.08, H + 0.28, 0, 0.22, 0, { rad: 0.03 })
-          .build();
+        stand = new Kit().rbox('#efe6d2', W + 0.5, 0.2, H + 0.5, 0, 0.14, 0, { rad: 0.07 }).build();
       g.add(stand);
       for (let i = 0; i < 7; i++) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(W, 0.045, H), mats);
@@ -665,7 +590,7 @@ export class World {
       ease: 'power2.inOut',
       onUpdate: () => {
         // Beside the side panels the postcard opens a little right of the camera's own centre
-        const right = (this.middle() - (this.W - this.side) / 2) / this.H;
+        const right = (this.middle() - (this.W / 2 - this.shift)) / this.H;
         to.set(right * 2 * 5.4 * Math.tan((19 * PI) / 180), 0, -5.4);
         this.cam.localToWorld(to);
         m.position.lerpVectors(from, to, o.t);
@@ -698,7 +623,7 @@ export class World {
   }
   life() {
     const rnd = seeded(9),
-      n = this.low ? 26 : 56,
+      n = this.low ? 12 : 22,
       SK = ['#f1c7a3', '#d9a06f', '#a8704a', '#7a4d33', '#e8b48c'],
       HR = ['#2a1d18', '#4b3022', '#15161a', '#8a5a33', '#b9b4ad'],
       TP = ['#c94f3f', '#2f7f86', '#e0b04a', '#40639c', '#f2efe8', '#7a5a8c', '#4e7a52', '#2c3640'],
@@ -848,7 +773,7 @@ export class World {
     );
   }
   // The number of steps still to go, floating over the piece that is moving
-  count(n, color) {
+  count(n) {
     if (!this.steps) {
       const c = document.createElement('canvas');
       c.width = c.height = 128;
@@ -865,16 +790,12 @@ export class World {
     const { map } = this.steps.material,
       x = map.image.getContext('2d');
     x.clearRect(0, 0, 128, 128);
-    x.fillStyle = '#fbf6ea';
+    x.fillStyle = '#ffffff';
     x.beginPath();
     x.arc(64, 64, 60, 0, 7);
     x.fill();
-    x.fillStyle = color;
-    x.beginPath();
-    x.arc(64, 64, 51, 0, 7);
-    x.fill();
-    x.fillStyle = '#fff';
-    x.font = '64px "Bagel Fat One"';
+    x.fillStyle = '#1d1a2b';
+    x.font = '600 72px "Fredoka Variable"';
     x.textAlign = 'center';
     x.textBaseline = 'middle';
     x.fillText(n, 64, 68);
@@ -883,18 +804,41 @@ export class World {
   }
   // The dice are held here, above and just inside the piece that is about to throw
   hand(id) {
-    return local(this.tokens[id].pos, 0, -1.1, 3.1);
+    return local(this.tokens[id].pos, 0, -0.5, 3);
+  }
+  // The patch of board just ahead of a piece, where its dice land. The other pieces stand in the way like
+  // real ones, so the dice bounce off them.
+  room(id) {
+    const i = this.tokens[id].pos,
+      { ry, corner } = pose(i),
+      o = local(i, corner ? 2.1 : 2.3, 0.45),
+      c = Math.cos(ry),
+      s = Math.sin(ry);
+    return {
+      x: o.x,
+      z: o.z,
+      ry,
+      corner,
+      posts: this.tokens
+        .filter(t => !t.gone)
+        .map(({ g: { position: p } }) => [
+          (p.x - o.x) * c - (p.z - o.z) * s,
+          (p.x - o.x) * s + (p.z - o.z) * c,
+          0.42,
+        ])
+        .filter(([x, z]) => Math.abs(x) < 5 && Math.abs(z) < 3),
+    };
   }
   grab(id) {
     this.aim(id);
     mood(this.tokens[id].g, 'shake', this.t);
     this.dice.hold(() => this.hand(id));
   }
-  // Looks over the thrower's shoulder, with the plaza ahead
+  // Stands close to the thrower, with the patch where the dice will land in the middle of the picture
   aim(id) {
     const i = this.tokens[id].pos,
-      p = local(i, 0, -3.6, 1.7);
-    this.shot({ x: p.x, y: p.y, z: p.z, d: 15 * this.fit, az: pose(i).az, el: 0.42 }, 4.5);
+      p = local(i, pose(i).corner ? 1.9 : 1.5, -0.2, 1.1);
+    this.shot({ x: p.x, y: p.y, z: p.z, d: 12.6 * this.fit, az: pose(i).az - 0.22, el: 0.56 }, 4.2);
   }
   coins(a, b, n = 9, each) {
     return Promise.all(
@@ -992,37 +936,43 @@ export class World {
       });
     }
   }
-  // A picture of a character for the interface: the whole figure, or just the face for small circles
-  portrait(type, color, bust) {
-    const key = type + color + (bust ? '!' : '');
-    this.pc ??= {};
-    if (this.pc[key]) return this.pc[key];
+  // A picture of a character for the interface: the whole figure, just the face for small circles, or `view`
+  // [turn, height, distance] to show off one piece of clothing
+  portrait(look, bust, view) {
+    const l = known(look),
+      key = [l.token, l.color, l.wear, bust ? '!' : '', view ?? ''].join('|');
+    this.pc ??= new Map();
+    if (this.pc.has(key)) return this.pc.get(key);
     const r = (this.pr ??= (() => {
         const q = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-        q.setSize(256, 256);
         q.toneMapping = THREE.NeutralToneMapping;
-        q.toneMappingExposure = 1.08;
+        q.toneMappingExposure = 1.06;
         return q;
       })()),
       s = new THREE.Scene(),
-      c = new THREE.PerspectiveCamera(28, 1, 0.1, 20),
-      g = makeToken(type, color),
-      l = new THREE.DirectionalLight('#fff4e0', 2.6),
-      rim = new THREE.DirectionalLight('#bfe6ff', 1.6),
-      [y, d] = bust ? g.userData.traits.bust : [0.78, 3.75];
+      c = new THREE.PerspectiveCamera(26, 1, 0.1, 20),
+      small = bust || view,
+      g = makeToken(l, small ? 0.03 : 0.02, small ? 1 : 2),
+      k = new THREE.DirectionalLight('#fff1da', 2.7),
+      rim = new THREE.DirectionalLight('#bfe6ff', 1.8),
+      [turn, y, d] = view ?? (bust ? [0.3, 1.02, 3.05] : [0.32, 0.86, 4.4]);
+    r.setSize(small ? 160 : 320, small ? 160 : 320);
     g.userData.ring.visible = false;
     g.userData.seed = 1;
-    mood(g, bust ? 'idle' : 'ready', 0);
-    for (let i = 0; i < 40; i++) animate(g, 0.1 + i * 0.001, 0.05);
-    g.rotation.y = 0.32;
-    l.position.set(2, 4, 5);
+    mood(g, small ? 'idle' : 'ready', 0);
+    for (let i = 0; i < 40; i++) animate(g, 0.3 + i * 0.001, 0.05);
+    g.rotation.y = turn;
+    k.position.set(2.5, 4, 5);
     rim.position.set(-4, 3, -3);
-    s.add(g, l, rim, new THREE.HemisphereLight('#eef7ff', '#c9b79a', 2));
-    c.position.set(0, y + 0.22, d);
+    s.add(g, k, rim, new THREE.HemisphereLight('#f2f8ff', '#d8c4a8', 2));
+    c.position.set(0, y + 0.2, d);
     c.lookAt(0, y, 0);
     r.render(s, c);
     g.traverse(o => o.geometry?.dispose());
-    return (this.pc[key] = r.domElement.toDataURL());
+    const url = r.domElement.toDataURL();
+    if (this.pc.size > 400) this.pc.delete(this.pc.keys().next().value);
+    this.pc.set(key, url);
+    return url;
   }
   tokenAt(p) {
     return this.tokens[p].g.position.clone().add(V3(0, 0.8, 0));
@@ -1097,7 +1047,7 @@ export class World {
     Object.values(this.owners).forEach(o => this.scene.remove(o));
     this.owners = {};
     this.tokens = ps.map(p => ({
-      g: makeToken(p.token, p.color),
+      g: makeToken(p, this.low ? 0.028 : 0.02),
       pos: p.pos,
       id: p.id,
       gone: p.out,
@@ -1559,9 +1509,14 @@ export class World {
   }
   overview() {
     this.shot(
-      { x: 0, y: 0, z: 0, d: 53 * this.fit, az: (Math.round(this.goal.az / (PI / 2)) * PI) / 2, el: 1.02 },
+      { x: 0, y: 0, z: 0, d: 61 * this.fit, az: (Math.round(this.goal.az / (PI / 2)) * PI) / 2, el: 1.02 },
       2,
     );
+  }
+  // Start high above the board and come down to the first piece
+  dive() {
+    Object.assign(this.now, { x: 0, y: 0, z: 0, d: 74 * this.fit, az: this.goal.az - 1.1, el: 1.15 });
+    this.rate = 1.7;
   }
   title() {
     this.shot({ x: 0, y: 1.6, z: 0, d: 41 * this.fit, az: 0.7, el: 0.36 }, 1.6);
@@ -1833,13 +1788,18 @@ export class World {
     this.fxc?.setSize(w, h);
     this.lens?.forEach(p => p.uniforms.px.value.set(1 / w, 1 / h));
     const lying = h <= 520 && w > h,
-      side = (this.side = !this.hud ? 0 : lying ? 248 : w > 900 ? 340 : 0),
-      a = (w - side) / h;
+      [l, q] = !this.hud ? [0, 0] : lying ? [0, 256] : [0, 0],
+      side = (this.side = l + q),
+      shift = (this.shift = (q - l) / 2),
+      // The players' plates stand along the bottom, and at the start screen the island sits low behind the cast
+      lift = this.hud ? (w > 900 && !lying ? 104 : lying ? 0 : 34) : -h * (w > h ? 0.12 : 0.06),
+      a = (w - side * 0.7) / h;
     this.cam.aspect = w / h;
     this.fit = Math.max(1, Math.min(2.1, 1.45 / a));
-    side ? this.cam.setViewOffset(w, h, side / 2, 0, w, h) : this.cam.clearViewOffset();
+    shift || lift ? this.cam.setViewOffset(w, h, shift, lift, w, h) : this.cam.clearViewOffset();
     this.cam.updateProjectionMatrix();
     this.sizeFront();
+    if (this.on === false) this.frame();
   }
   // Drops picture detail in steps if a computer cannot keep up, and never the game itself
   pace(dt) {
@@ -1884,21 +1844,8 @@ export class World {
     );
     this.cam.lookAt(c.x, c.y, c.z);
     this.lens?.forEach(p => (p.uniforms.amt.value = THREE.MathUtils.clamp(1.05 - d * 0.03, 0, 0.75)));
-    this.mill.userData.turn(t * 0.16);
     this.crest.rotation.y = az;
     this.dome.position.copy(this.cam.position);
-    {
-      const m = (this._cm ??= new THREE.Object3D());
-      this.cd.forEach((c, i) => {
-        c.a += c.lane * dt * 0.13;
-        const d = 5.45 + c.lane * 0.28;
-        m.position.set(Math.sin(c.a) * d, 0.303, Math.cos(c.a) * d);
-        m.rotation.y = c.a + (c.lane * PI) / 2;
-        m.updateMatrix();
-        this.cars.setMatrixAt(i, m.matrix);
-      });
-      this.cars.instanceMatrix.needsUpdate = true;
-    }
     this.clouds.forEach(q => {
       const u = q.userData;
       u.a += u.v * dt;

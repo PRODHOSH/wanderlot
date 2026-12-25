@@ -10,6 +10,7 @@ await p.waitForTimeout(2500);
 await p.screenshot({ path: OUT + '/ph1.png' });
 await p.click('[data-do=local]');
 await p.click('[data-do=start]');
+await p.waitForFunction(() => __wl.G.state && document.querySelector('.dock'));
 await p.waitForTimeout(3000);
 await p.screenshot({ path: OUT + '/ph2.png' });
 await p.evaluate(() => {

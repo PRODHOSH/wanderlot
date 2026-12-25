@@ -1,7 +1,7 @@
 import gsap from 'gsap';
 import { SPACES, N, SIDE, DISTRICTS } from '../game/data.js';
-import { flagUrl, glyphUrl, pic } from './tiles.js';
-import { pieces } from './icons.js';
+import { flagUrl, INKS } from './tiles.js';
+import { clay, iconOf, pieces } from './icons.js';
 // The 2D board. It answers to the same calls as the 3D world, so the game can switch between them at any moment.
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches,
   S = SIDE,
@@ -10,29 +10,14 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches,
 const cell = i =>
   i <= S ? [1, i + 1] : i <= 2 * S ? [i - S + 1, E] : i <= 3 * S ? [E, 3 * S + 1 - i] : [4 * S + 1 - i, 1];
 const sideOf = i => (i % S ? ['at-t', 'at-r', 'at-b', 'at-l'][(i / S) | 0] : 'corner');
-// Ground colours for the spaces that belong to no country
-const INKS = {
-  airport: '#2f6f9f',
-  bolt: '#a8741a',
-  drop: '#2577a8',
-  surprise: '#6a55c9',
-  treasure: '#b27a14',
-  tax: '#a84a5f',
-};
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] },
   TURN = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 5: [-90, 0], 2: [90, 0] };
 const BARS =
   '<svg class="bars" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M2 21h20M5 3v18M9.700 3v18M14.300 3v18M19 3v18"/></svg>';
 const HELI =
   '<svg viewBox="0 0 64 40"><path d="M6 6h52" stroke="#1d2b33" stroke-width="3"/><path d="M32 6v7" stroke="#1d2b33" stroke-width="3"/><path d="M44 18h16l2-7" fill="none" stroke="#2f56b8" stroke-width="4"/><ellipse cx="30" cy="22" rx="17" ry="11" fill="#2f56b8"/><path d="M16 21a14 9 0 0 1 14-9v11H14z" fill="#bfe6f5"/><path d="M14 36h34M22 32v4m16-4v4" stroke="#1d2b33" stroke-width="2.500"/></svg>';
-const GIFT = {
-  surprise:
-    '<svg viewBox="0 0 64 64"><path d="M9 28h46v30H9z" fill="#6a55c9"/><path d="M27 28h10v30H27z" fill="#ffc845"/><g class="lid"><path d="M6 17h52v13H6z" fill="#7f6be0"/><path d="M26 17h12v13H26z" fill="#ffc845"/><path d="M32 17C22 2 10 9 18 15zM32 17C42 2 54 9 46 15z" fill="#ffc845"/></g></svg>',
-  treasure:
-    '<svg viewBox="0 0 64 64"><path d="M7 32h50v25H7z" fill="#9b5a34"/><path d="M13 32h7v25h-7zM44 32h7v25h-7z" fill="#4a3a4d"/><path d="M12 32q20-9 40 0z" fill="#ffc94d"/><path d="M28 32h8v11h-8z" fill="#f0b93a"/><g class="lid"><path d="M7 31V22q0-14 25-14t25 14v9z" fill="#b06a3f"/><path d="M13 31V13l7-3v21zM44 31V10l7 3v18z" fill="#4a3a4d"/></g></svg>',
-};
-const CRATE =
-  '<svg viewBox="0 0 64 64"><path d="M6 8h52v50H6z" fill="#c98f58"/><path d="M6 24h52M6 41h52" stroke="#a8713f" stroke-width="2"/><path d="M6 8h52v50H6z" fill="none" stroke="#96613a" stroke-width="7"/><path d="M21 45V33l11-9 11 9v12z" fill="#fff6e4"/></svg>';
+const GIFT = { surprise: clay('gift'), treasure: clay('chest') };
+const CRATE = clay('gift');
 export class Flat {
   constructor() {
     const e = (this.el = document.createElement('div'));
@@ -41,11 +26,10 @@ export class Flat {
       SPACES.map((sp, i) => {
         const [r, c] = cell(i),
           D = DISTRICTS[sp.district],
-          n = sp.price || sp.flat,
-          fee = n ? `<i>$</i>${n}` : sp.pct ? sp.pct + '%' : '';
-        return `<button class="sq ${sideOf(i)} ${sp.kind}" data-do="inspect" data-i="${i}" style="grid-area:${r}/${c};--c:${D ? D.color : (INKS[sp.icon || sp.kind] ?? '#17323f')}" aria-label="${sp.name}${sp.price ? `, $${sp.price}` : ''}"><span class="art"><img src="${pic(sp)}" alt="" decoding="async">${D ? `<img class="flag" src="${flagUrl(sp.district)}" alt="">` : ''}</span>${sp.name.length > 12 && sp.kind === 'city' ? '<b class="long">' : '<b>'}${sp.name.replace(' Airport', '').replace(' Company', '')}</b>${fee ? `<small>${fee}</small>` : ''}<span class="own"></span><i class="lit"></i></button>`;
+          name = sp.name.replace(' Airport', '').replace(' Company', '');
+        return `<button class="sq ${sideOf(i)} ${sp.kind}" data-do="inspect" data-i="${i}" style="grid-area:${r}/${c};--c:${D ? D.color : INKS[sp.icon || sp.kind]}" aria-label="${sp.name}${sp.price ? `, $${sp.price}` : ''}">${D ? '<span class="bar"></span>' : ''}<span class="in"><img src="${D ? flagUrl(sp.district) : iconOf(sp)}" alt=""><b class="${name.length > 9 ? 'long' : ''}">${name}</b>${sp.price || sp.flat ? `<small>$${sp.price || sp.flat}</small>` : sp.kind === 'vacation' ? '<small class="pot"></small>' : ''}</span><span class="own"></span><i class="lit"></i></button>`;
       }).join('') +
-      `<div class="mid"><img class="map" src="./map.webp" alt=""><svg class="plane" viewBox="0 0 32 32" aria-hidden="true"><path d="M30 16c0-1.700-2-2.600-4-2.600h-6L12 3H9l3.500 10.400H7L4.500 10H2l1.500 6L2 22h2.500L7 18.600h5.500L9 29h3l8-10.400h6c2 0 4-.900 4-2.600z" fill="#fff"/></svg>${['surprise', 'treasure'].map(k => `<div class="deck ${k}" aria-hidden="true">${'<i></i>'.repeat(3)}<i><img src="${glyphUrl({ kind: k }, '#ffffff')}" alt=""></i></div>`).join('')}<div class="tray" aria-hidden="true">${[0, 1].map(() => `<div class="die"><div class="cube">${[1, 2, 3, 4, 5, 6].map(v => `<i class="f${v}">${PIPS[v].map(p => `<u style="grid-area:${Math.ceil(p / 3)}/${((p - 1) % 3) + 1}"></u>`).join('')}</i>`).join('')}</div></div>`).join('')}</div><div class="slot"></div><ol class="log" aria-label="What just happened"></ol></div>`;
+      `<div class="mid"><img class="crest" src="./brand/logo.webp" alt="">${['surprise', 'treasure'].map(k => `<div class="deck ${k}" aria-hidden="true">${'<i></i>'.repeat(3)}<i>${clay(k === 'surprise' ? 'gift' : 'chest')}</i></div>`).join('')}<div class="tray" aria-hidden="true">${[0, 1].map(() => `<div class="die"><div class="cube">${[1, 2, 3, 4, 5, 6].map(v => `<i class="f${v}">${PIPS[v].map(p => `<u style="grid-area:${Math.ceil(p / 3)}/${((p - 1) % 3) + 1}"></u>`).join('')}</i>`).join('')}</div></div>`).join('')}</div><div class="slot"></div><ol class="log" aria-label="What just happened"></ol></div>`;
     this.sq = [...e.querySelectorAll('.sq')];
     this.cubes = [...e.querySelectorAll('.cube')];
     this.tokens = [];
@@ -60,28 +44,26 @@ export class Flat {
         // The dice jump to the piece that is throwing them
         const [x, y] = this.fromTray(this.on ?? 0);
         this.cubes.forEach((c, i) =>
-          gsap.to(c.parentElement, {
-            x: x + (i ? 1 : -1) * 6,
-            y,
-            scale: 0.62,
-            duration: calm ? 0 : 0.2,
-            ease: 'power2.out',
-          }),
+          gsap.fromTo(
+            c.parentElement,
+            { x: x + (i ? 1 : -1) * 6, y, scale: 0.2, opacity: 1 },
+            { scale: 0.62, duration: calm ? 0 : 0.2, ease: 'back.out(2)', overwrite: true },
+          ),
         );
       },
       drop: () => {
         if (!this.dice.held) return;
         this.dice.held = 0;
         tray.classList.remove('held');
-        this.cubes.forEach(c => gsap.to(c.parentElement, { x: 0, y: 0, scale: 1, duration: 0.25 }));
+        this.cubes.forEach(c => gsap.to(c.parentElement, { scale: 0, opacity: 0, duration: 0.2 }));
       },
       get power() {
         return this.held ? Math.min(1, (performance.now() - this.held) / 1100) : 0;
       },
-      throw: (v, g, { hit, power }) => {
+      throw: (v, g, { hit, power, centre }) => {
         this.dice.held = 0;
         tray.classList.remove('held');
-        return this.throwDice(v, hit, power);
+        return this.throwDice(v, hit, power, centre);
       },
       hide: noop,
     };
@@ -100,6 +82,7 @@ export class Flat {
       'title',
       'puff',
       'focus',
+      'watch',
     ])
       this[k] = noop;
   }
@@ -113,60 +96,118 @@ export class Flat {
     // A little towards the middle, so the piece is not covered by its own dice
     return [(a - c) * 0.86, (b - d) * 0.86];
   }
-  async throwDice(vals, hit, power = 0.5) {
-    const tray = this.el.querySelector('.tray');
-    tray.classList.remove('twin');
+  // Where the dice come to rest: on the table right beside the piece that threw them, and always on the board
+  beside(p) {
+    const { pos } = this.tokens[p],
+      [x, y] = this.middle(pos),
+      s = this.el.offsetWidth,
+      q = this.sq[pos],
+      k = (pos / S) | 0,
+      [dx, dy] =
+        pos % S
+          ? [
+              [0, 1],
+              [-1, 0],
+              [0, -1],
+              [1, 0],
+            ][k]
+          : [
+              [1, 1],
+              [-1, 1],
+              [-1, -1],
+              [1, -1],
+            ][k],
+      far = (dx ? q.offsetWidth : q.offsetHeight) / 2 + s * (dx && dy ? 0.17 : dx ? 0.215 : 0.17),
+      hold = v => Math.max(s * 0.28, Math.min(s * 0.72, v));
+    return [hold(x + dx * far), hold(y + dy * far)];
+  }
+  async throwDice(vals, hit, power = 0.5, centre = false) {
+    const tray = this.el.querySelector('.tray'),
+      { x: tx, y: ty } = this.home(),
+      [bx, by] = centre ? [tx, ty] : this.beside(this.on ?? 0),
+      ex = bx - tx,
+      ey = by - ty;
+    this.rest = [bx, by];
+    this.el.classList.toggle('rolling', centre);
     if (calm) {
       this.cubes.forEach((c, i) => {
-        gsap.set(c.parentElement, { x: 0, y: 0, scale: 1 });
+        gsap.set(c.parentElement, { x: ex, y: ey, scale: 1, opacity: 1 });
         this.face(c, vals[i]);
       });
       return;
     }
+    tray.classList.remove('held');
     const [x0, y0] = this.fromTray(this.on ?? 0);
-    [0.42, 0.66, 0.82, 0.93].forEach((t, i) => gsap.delayedCall(t, () => hit?.([0.9, 0.6, 0.4, 0.2][i])));
+    [0.4, 0.62, 0.77, 0.87].forEach((t, i) => gsap.delayedCall(t, () => hit?.([0.9, 0.6, 0.4, 0.2][i])));
     await Promise.all(
       this.cubes.map((c, i) => {
         const [x, y] = TURN[vals[i]],
           d = c.parentElement,
           dir = i ? 1 : -1,
           T = gsap.timeline(),
-          lift = 60 + power * 70;
-        // One arc from the piece to the middle, then two bounces that get smaller
-        T.fromTo(d, { x: x0 + dir * 6 }, { x: 0, duration: 0.98, ease: 'power2.out' }, i * 0.05)
+          lift = this.el.offsetWidth * (0.07 + power * 0.09),
+          // Each die stops at its own slight angle, as real ones do
+          lean = dir * (4 + Math.random() * 9);
+        gsap.killTweensOf(d);
+        gsap.set(d, { opacity: 1 });
+        T.fromTo(d, { x: x0 + dir * 6 }, { x: ex, duration: 0.92, ease: 'power2.out' }, i * 0.05)
           .fromTo(
             d,
-            { y: y0, scale: 0.62 },
-            { y: y0 / 2 - lift, scale: 1.3, duration: 0.2, ease: 'power2.out' },
+            { y: y0, scale: 0.62, rotation: 0 },
+            { y: Math.min(y0, ey) - lift, scale: 1.4, duration: 0.2, ease: 'power2.out' },
             i * 0.05,
           )
-          .to(d, { y: 0, scale: 1, duration: 0.2, ease: 'power2.in' })
-          .to(d, { y: -34, scale: 1.1, duration: 0.13, ease: 'power2.out' })
-          .to(d, { y: 0, scale: 1, duration: 0.13, ease: 'power2.in' })
-          .to(d, { y: -11, duration: 0.08, ease: 'power2.out' })
-          .to(d, { y: 0, duration: 0.09, ease: 'power2.in' });
+          .to(d, { y: ey, scale: 1, duration: 0.2, ease: 'power2.in' })
+          .to(d, { y: ey - lift * 0.34, scale: 1.12, duration: 0.12, ease: 'power2.out' })
+          .to(d, { y: ey, scale: 1, duration: 0.12, ease: 'power2.in' })
+          .to(d, { y: ey - lift * 0.1, duration: 0.07, ease: 'power2.out' })
+          .to(d, { y: ey, duration: 0.08, ease: 'power2.in' })
+          .to(d, { rotation: lean, duration: 0.5, ease: 'power2.out' }, 0.45);
         const spin = 540 + Math.round(power * 2) * 360;
         gsap.fromTo(
           c,
           { rotationX: x - spin - 180 - Math.random() * 90, rotationY: y + dir * spin, rotationZ: dir * 160 },
-          { rotationX: x, rotationY: y, rotationZ: 0, duration: 1.02 + i * 0.05, ease: 'power2.out' },
+          { rotationX: x, rotationY: y, rotationZ: 0, duration: 0.96 + i * 0.05, ease: 'power2.out' },
         );
         return T;
       }),
     );
   }
+  // The middle of the dice tray, in board pixels
+  home() {
+    const t = this.el.querySelector('.tray').getBoundingClientRect(),
+      b = this.el.getBoundingClientRect();
+    return { x: t.left + t.width / 2 - b.left, y: t.top + t.height / 2 - b.top };
+  }
   async reveal(vals) {
-    this.el.querySelector('.tray').classList.toggle('twin', vals[0] === vals[1]);
+    const twin = vals[0] === vals[1],
+      [x, y] = this.rest ?? [this.el.offsetWidth / 2, this.el.offsetWidth / 2];
+    this.total?.remove();
+    this.total = this.prop(
+      `<b>${vals[0] + vals[1]}</b>${twin ? '<span>Doubles</span>' : ''}`,
+      `total ${twin ? 'twin' : ''}`,
+      x,
+      y - this.el.offsetWidth * 0.095,
+    );
     if (calm) return;
+    gsap.fromTo(this.total, { scale: 0 }, { scale: 1, duration: 0.3, ease: 'back.out(2.4)' });
     await gsap.fromTo(
       this.cubes.map(c => c.parentElement),
       { scale: 1 },
-      { scale: 1.22, duration: 0.18, ease: 'back.out(3)', stagger: 0.04 },
+      { scale: 1.14, duration: 0.16, ease: 'back.out(3)', stagger: 0.04 },
     );
   }
   unreveal() {
-    this.el.querySelector('.tray').classList.remove('twin');
-    this.cubes.forEach(c => gsap.to(c.parentElement, { scale: 1, duration: 0.2 }));
+    this.el.classList.remove('rolling');
+    const t = this.total;
+    this.total = null;
+    if (t) gsap.to(t, { scale: 0, duration: 0.16, onComplete: () => t.remove() });
+    this.cubes.forEach(c =>
+      gsap.to(c.parentElement, { scale: 0.5, opacity: 0, duration: 0.2, overwrite: true }),
+    );
+  }
+  pot(n) {
+    this.el.querySelector('.pot').textContent = n ? `$${n}` : '';
   }
   mood(id, name, secs) {
     const g = this.tokens[id]?.g;
@@ -192,8 +233,7 @@ export class Flat {
   async draw(kind, id) {
     if (calm) return;
     const [x, y] = this.middle(this.tokens[id].pos),
-      e = this.prop(GIFT[kind], 'gift', x, y),
-      lid = e.querySelector('.lid');
+      e = this.prop(GIFT[kind], 'gift', x, y);
     await gsap.fromTo(
       e,
       { y: y - 130, opacity: 0, scale: 1.2 },
@@ -205,14 +245,7 @@ export class Flat {
       .to(e, { scaleY: 1, scaleX: 1, duration: 0.2, ease: 'back.out(3)' })
       .to(e, { rotation: 7, duration: 0.05, yoyo: true, repeat: 7 })
       .to(e, { rotation: 0, duration: 0.03 });
-    gsap.to(lid, {
-      y: -46,
-      rotation: 48,
-      opacity: 0,
-      transformOrigin: '80% 100%',
-      duration: 0.5,
-      ease: 'power2.out',
-    });
+    gsap.to(e, { scale: 1.3, opacity: 0, duration: 0.3, delay: 0.1, ease: 'power2.out' });
     this.confetti(this.box(e), 26);
     // The top card leaves its deck and grows towards the postcard
     const deck = this.el.querySelector(`.deck.${kind}`),
@@ -230,7 +263,7 @@ export class Flat {
       ease: 'power2.inOut',
     });
     c.remove();
-    gsap.to(e, { opacity: 0, scale: 0.4, duration: 0.25, delay: 0.3, onComplete: () => e.remove() });
+    e.remove();
   }
   async deliver(i, color, open) {
     if (calm) return open?.();
@@ -252,7 +285,7 @@ export class Flat {
   }
   async holiday(id) {
     const [x, y] = this.seat(id),
-      e = this.prop(`<img src="${glyphUrl({ kind: 'vacation' }, '#e04a30')}" alt="">`, 'shade', x, y);
+      e = this.prop(clay('beach'), 'shade', x, y);
     this.mood(id, 'sun', 1.9);
     if (calm) await new Promise(r => setTimeout(r, 700));
     else {
@@ -272,7 +305,7 @@ export class Flat {
       const g = document.createElement('div');
       g.className = 'pawn';
       g.style.setProperty('--c', p.color);
-      g.innerHTML = `<i class="base"></i><span class="fig"><img src="${portrait(p.token, p.color)}" alt="">${BARS}</span>`;
+      g.innerHTML = `<i class="base"></i><span class="fig"><img src="${portrait(p)}" alt="">${BARS}</span>`;
       this.el.append(g);
       return { g, pos: p.pos, id: p.id, gone: p.out, color: p.color, fig: g.querySelector('.fig') };
     });
@@ -405,17 +438,19 @@ export class Flat {
   }
   clearBuild(i) {
     delete this.build[i];
-    this.sq[i].querySelector('.own').innerHTML = '';
+    const bar = this.sq[i].querySelector('.bar');
+    if (bar) bar.innerHTML = '';
   }
   async setBuild(i, level, owner, animate) {
     this.build[i] = { userData: { level, owner } };
-    const o = this.sq[i].querySelector('.own');
+    const o = this.sq[i].querySelector('.bar');
+    if (!o) return;
     o.innerHTML = pieces(level);
     if (animate && !calm) {
       gsap.fromTo(
         o.lastElementChild || o,
-        { scale: 2.4, opacity: 0 },
-        { scale: 1, opacity: 1, duration: 0.32, ease: 'power3.in' },
+        { y: -40, scale: 1.8, opacity: 0 },
+        { y: 0, scale: 1, opacity: 1, duration: 0.42, ease: 'bounce.out' },
       );
       await new Promise(r => setTimeout(r, 340));
     }
@@ -474,7 +509,7 @@ export class Flat {
   }
   confetti(p, n = 40) {
     if (calm) return;
-    const cs = ['#c9371f', '#e5a61f', '#1fae9d', '#8f6fe0'];
+    const cs = ['#ff6b4a', '#ffc62e', '#27b4e8', '#fff3dc'];
     for (let i = 0; i < Math.min(n, 40); i++) {
       const e = this.bit('conf', p[0], p[1]),
         a = Math.random() * 6.28,

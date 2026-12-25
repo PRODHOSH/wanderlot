@@ -1,5 +1,5 @@
 import { choose } from './ai.js';
-import { actor, apply, newGame, publicState } from './engine.js';
+import { BOARD, actor, apply, newGame, publicState } from './engine.js';
 import { MAX_SEATS, addSeat, changeCash, changeLook, changeRule, newOptions } from './lobby.js';
 
 // One online room. It owns the game, the dice and the bots; browsers only ask.
@@ -19,6 +19,7 @@ export const TIMING = {
 
 export class Room {
   constructor(data, { seed }) {
+    if (data?.game && data.game.v !== BOARD) data.game = null;
     this.data = data;
     this.seed = seed;
     this.outbox = [];
@@ -64,6 +65,7 @@ export class Room {
       name: s.name,
       token: s.token,
       color: s.color,
+      wear: s.wear,
       host: !!s.host,
       off: !!s.leftAt,
     }));
@@ -196,7 +198,13 @@ export class Room {
     data.seats = data.seats.filter(s => !s.leftAt);
     if (data.seats.length < 2) return this.sendLobby();
     data.game = newGame(
-      data.seats.map(s => ({ name: s.name, token: s.token, color: s.color, bot: s.kind === 'bot' })),
+      data.seats.map(s => ({
+        name: s.name,
+        token: s.token,
+        color: s.color,
+        wear: s.wear,
+        bot: s.kind === 'bot',
+      })),
       { ...data.opts, seed: this.seed() },
     );
     this.seen.clear();

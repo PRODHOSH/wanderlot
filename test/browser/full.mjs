@@ -8,10 +8,10 @@ await p.evaluate(V => {
   w.app.local();
   w.G.opts.limit = 8;
   w.G.seats[0].kind = 'bot';
-  w.G.speed = 20;
-  w.gsap.globalTimeline.timeScale(14);
+  w.G.rush = 20;
   w.app.start();
 }, V);
+await p.waitForFunction(() => __wl.G.state && __wl.G.view && document.querySelector('.dock'));
 const t = Date.now();
 let r;
 while (Date.now() - t < 45000) {

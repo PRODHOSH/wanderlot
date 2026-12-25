@@ -4,6 +4,10 @@ import { launch, open, OUT } from './lib.mjs';
 const tag = process.argv[2] || 'dev',
   b = await launch(),
   { p: A, errs: ea } = await open(b);
+// New visitors get a random character, and the guest is going to want the yeti
+await A.evaluate(() => {
+  localStorage.wlLook = JSON.stringify({ ...JSON.parse(localStorage.wlLook), token: 'fox' });
+});
 await A.click('[data-do=host]');
 await A.waitForSelector('[data-do=copy]', { timeout: 15000 }).catch(async () => {
   throw new Error('No room opened. The page says: ' + (await A.innerText('#ui')) + ea.join());
@@ -30,21 +34,28 @@ await A.fill('input[data-seat="0"]', 'Mar');
 await B.click('.face3:not(:disabled)');
 await B.click('[data-t=yeti]');
 await A.waitForFunction(() =>
-  document.querySelector('.seats li:nth-child(2) button').ariaLabel.includes('Tiny yeti'),
+  document.querySelector('.seats li:nth-child(2) button').ariaLabel.includes('Yeti'),
 );
+// Clothes travel too, and the studio stays open while they do
+await B.click('.tabs [data-v="3"]');
+await B.click('.closet [data-v="5"]');
+await A.waitForFunction(() => !window.__wl || __wl.G.seats[1].wear[3] === 5);
+await B.click('[data-do=dressed]');
 assert.equal(await A.inputValue('input[data-seat="0"]'), 'Mar');
 await A.press('input[data-seat="0"]', 'Tab');
 await B.waitForFunction(() => document.querySelector('.seats').innerText.includes('Mar'));
 await A.click('[data-do=add][data-kind=bot]');
+await A.click('[data-do=setup]');
+await B.click('[data-do=setup]');
 await A.click('[data-rule=vacation]');
 await B.waitForFunction(() => !document.querySelector('[data-rule=vacation]').checked);
 await A.screenshot({ path: `${OUT}/on-lobby.png` });
+await A.click('.panel [data-do=setup]');
 await A.click('[data-do=start]');
 const fast = p =>
   p.evaluate(() => {
     if (!window.__wl) return;
-    __wl.G.speed = 6;
-    __wl.gsap.globalTimeline.timeScale(5);
+    __wl.G.rush = 6;
   });
 await Promise.all([A, B].map(p => p.waitForSelector('.rail li')));
 await Promise.all([A, B].map(fast));

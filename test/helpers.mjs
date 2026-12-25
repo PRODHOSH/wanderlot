@@ -4,7 +4,7 @@ import { choose } from '../game/ai.js';
 import { N, HOUSES, HOTELS, RULES, SPACES } from '../game/data.js';
 export const mk = (n, o) =>
   newGame(
-    Array.from({ length: n }, (_, i) => ({ name: 'P' + i, token: 'snail', color: '#fff', bot: true })),
+    Array.from({ length: n }, (_, i) => ({ name: 'P' + i, token: 'fox', color: '#fff', bot: true })),
     o,
   );
 export const plain = (n, r = {}, o = {}) => mk(n, { seed: 1, ...o, rules: { order: false, ...r } });
@@ -12,6 +12,7 @@ export function check(s) {
   for (const p of s.players) {
     assert.ok(p.cash >= 0 && Number.isInteger(p.cash), 'cash ' + p.cash);
     assert.ok(Number.isInteger(p.pos) && p.pos >= 0 && p.pos < N && p.jail >= 0 && p.jail <= 3);
+    assert.ok(Number.isInteger(p.passes) && p.passes >= 0);
     if (p.out) assert.equal(owns(s, p.id).length, 0);
   }
   for (const i in s.deeds) {
@@ -103,6 +104,8 @@ export function fuzz(from, count) {
               get: [r(N)].slice(0, r(2)),
               giveCash: r(200) - 20,
               getCash: r(200) - 20,
+              givePass: r(3) - 1,
+              getPass: r(2),
             }
           : choose(s, p),
         b = JSON.stringify(s);

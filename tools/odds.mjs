@@ -3,11 +3,11 @@
 // Run after changing the board, the cards or the prison rules: node tools/odds.mjs
 import { writeFileSync } from 'node:fs';
 import { actor, apply, newGame } from '../game/engine.js';
-import { DISTRICTS, N, RENT_MULT, SPACES } from '../game/data.js';
+import { DISTRICTS, N, SPACES } from '../game/data.js';
 
 const TURNS = Number(process.argv[2]) || 600_000,
   hits = Array(N).fill(0),
-  seat = name => ({ name, token: 'snail', color: '#fff', bot: true });
+  seat = name => ({ name, token: 'fox', color: '#fff', bot: true });
 let s = newGame([seat('A'), seat('B')], { seed: 20261225, rules: { order: false, auction: false } }),
   turns = 0;
 while (turns < TURNS) {
@@ -39,7 +39,7 @@ for (const d in DISTRICTS) {
   const g = SPACES.filter(x => x.district === d);
   const back = [1, 2, 3, 4, 5].map(l => {
     const cost = g.reduce((a, x) => a + x.price + l * DISTRICTS[d].build, 0),
-      income = g.reduce((a, x) => a + (x.price * RENT_MULT[l] * odds[x.i]) / 100, 0);
+      income = g.reduce((a, x) => a + (x.rent[l] * odds[x.i]) / 100, 0);
     return Math.round(cost / income);
   });
   console.log(d.padEnd(8), 'turns to pay back, 1 house to hotel:', back.join(' '));

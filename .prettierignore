@@ -1,3 +1,4 @@
 dist
 .wrangler
 package-lock.json
+src/throws.json

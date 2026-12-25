@@ -3,22 +3,69 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#0d181f" />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22 aria-hidden=%22true%22%3E%3Cpath d=%22M11.600 11V5.200A2.700 2.700 0 0 1 14.300 2.500h3.400a2.700 2.700 0 0 1 2.700 2.700V11%22 fill=%22none%22 stroke=%22%23eaf2f5%22 stroke-width=%222.600%22/%3E%3Cpath d=%22M16 7.300 28.300 17v9.300a2 2 0 0 1-2 2H5.700a2 2 0 0 1-2-2V17z%22 fill=%22%23c9371f%22 stroke=%22%23c9371f%22 stroke-width=%221.800%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M13 28.900v-7.200a3 3 0 0 1 6 0v7.200z%22 fill=%22%23fff%22/%3E%3Ccircle cx=%228.800%22 cy=%2229.600%22 r=%222.100%22 fill=%22%23eaf2f5%22/%3E%3Ccircle cx=%2223.200%22 cy=%2229.600%22 r=%222.100%22 fill=%22%23eaf2f5%22/%3E%3C/svg%3E"
-    />
-    <title>Wanderlot</title>
+    <title>Wanderlot: the 3D property board game to play with friends</title>
     <meta
       name="description"
-      content="Buy cities, build landmarks and outlast your friends in a 3D board game for two to six players."
+      content="Buy cities, build houses and hotels, trade and bankrupt your friends. A free 3D property board game for 2 to 6 players, right in your browser. No sign-up, no download."
     />
+    <meta
+      name="keywords"
+      content="property board game, online board game with friends, free multiplayer browser game, 3D board game, property trading game, buy and trade cities, houses and hotels game, dice board game, play with bots, Wanderlot"
+    />
+    <link rel="canonical" href="https://wanderlot.prodhosh3.workers.dev/" />
+    <meta name="theme-color" content="#15131d" />
+    <meta name="color-scheme" content="dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Wanderlot" />
+    <meta property="og:title" content="Wanderlot: buy the world, bankrupt your friends" />
+    <meta
+      property="og:description"
+      content="Buy cities, build houses and hotels, trade and bankrupt your friends. A free 3D property board game for 2 to 6 players, right in your browser. No sign-up, no download."
+    />
+    <meta property="og:url" content="https://wanderlot.prodhosh3.workers.dev/" />
+    <meta property="og:image" content="https://wanderlot.prodhosh3.workers.dev/brand/share.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The Wanderlot logo above five clay animal travellers and a 3D board on an island"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Wanderlot: buy the world, bankrupt your friends" />
+    <meta
+      name="twitter:description"
+      content="Buy cities, build houses and hotels, trade and bankrupt your friends. A free 3D property board game for 2 to 6 players, right in your browser. No sign-up, no download."
+    />
+    <meta name="twitter:image" content="https://wanderlot.prodhosh3.workers.dev/brand/share.jpg" />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./brand/apple.png" />
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="preload" as="image" href="./brand/logo.webp" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Wanderlot",
+        "url": "https://wanderlot.prodhosh3.workers.dev/",
+        "image": "https://wanderlot.prodhosh3.workers.dev/brand/share.jpg",
+        "description": "Buy cities, build houses and hotels, trade and bankrupt your friends. A free 3D property board game for 2 to 6 players, right in your browser. No sign-up, no download.",
+        "genre": ["Board game", "Strategy"],
+        "playMode": ["MultiPlayer", "SinglePlayer"],
+        "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 2, "maxValue": 6 },
+        "gamePlatform": "Web browser",
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
   </head>
   <body>
     <div id="stage"></div>
     <div id="ui"></div>
     <div id="floats" aria-hidden="true"></div>
     <div id="say" role="status" aria-live="polite"></div>
+    <noscript>Wanderlot is a 3D property board game for 2 to 6 players. It needs JavaScript to run.</noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

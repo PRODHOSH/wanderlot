@@ -61,7 +61,11 @@ export function choose(s, p) {
           SPACES[i].district &&
           group(SPACES[i].district).every(j => j === i || s.deeds[j]?.owner === t.from || t.get.includes(j)),
       );
-    return A('answer', { yes: sum(t.give) + t.giveCash >= (sum(t.get) + t.getCash) * (danger ? 1.3 : 1.04) });
+    return A('answer', {
+      yes:
+        sum(t.give) + t.giveCash + t.givePass * 45 >=
+        (sum(t.get) + t.getCash + t.getPass * 45) * (danger ? 1.3 : 1.04),
+    });
   }
   if (s.phase === 'auction') {
     const min = s.auction.bid + 10,

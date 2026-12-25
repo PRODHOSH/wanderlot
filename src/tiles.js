@@ -9,187 +9,6 @@ const P = (x, pts) => {
     x.beginPath();
     x.arc(a, b, r, 0, 7);
   };
-export const GLYPH = {
-  airport(x) {
-    x.save();
-    x.rotate(0.78);
-    x.beginPath();
-    x.ellipse(0, 0, 0.12, 0.8, 0, 0, 7);
-    x.fill();
-    P(x, [
-      [0, -0.25],
-      [0.8, 0.2],
-      [0.8, 0.38],
-      [0, 0.14],
-      [-0.8, 0.38],
-      [-0.8, 0.2],
-    ]);
-    x.fill();
-    P(x, [
-      [0, 0.45],
-      [0.3, 0.68],
-      [0.3, 0.8],
-      [0, 0.7],
-      [-0.3, 0.8],
-      [-0.3, 0.68],
-    ]);
-    x.fill();
-    x.restore();
-  },
-  bolt(x) {
-    P(x, [
-      [0.12, -0.8],
-      [-0.45, 0.1],
-      [-0.05, 0.1],
-      [-0.15, 0.8],
-      [0.45, -0.15],
-      [0.05, -0.15],
-    ]);
-    x.fill();
-  },
-  drop(x) {
-    x.beginPath();
-    x.moveTo(0, -0.75);
-    x.bezierCurveTo(0.15, -0.35, 0.5, 0, 0.5, 0.28);
-    x.arc(0, 0.28, 0.5, 0, Math.PI);
-    x.bezierCurveTo(-0.5, 0, -0.15, -0.35, 0, -0.75);
-    x.fill();
-  },
-  surprise(x) {
-    x.beginPath();
-    x.roundRect(-0.62, -0.05, 1.24, 0.8, 0.08);
-    x.fill();
-    x.beginPath();
-    x.roundRect(-0.72, -0.34, 1.44, 0.3, 0.07);
-    x.fill();
-    x.lineWidth = 0.12;
-    for (const s of [-1, 1]) {
-      x.beginPath();
-      x.ellipse(s * 0.24, -0.52, 0.24, 0.15, s * -0.45, 0, 7);
-      x.stroke();
-    }
-    x.save();
-    x.fillStyle = '#1c2e39';
-    x.fillRect(-0.1, -0.34, 0.2, 1.09);
-    x.restore();
-  },
-  treasure(x) {
-    x.beginPath();
-    x.moveTo(-0.72, -0.08);
-    x.lineTo(-0.72, -0.2);
-    x.bezierCurveTo(-0.72, -0.72, 0.72, -0.72, 0.72, -0.2);
-    x.lineTo(0.72, -0.08);
-    x.closePath();
-    x.fill();
-    x.beginPath();
-    x.roundRect(-0.72, 0.02, 1.44, 0.62, 0.07);
-    x.fill();
-    x.save();
-    x.fillStyle = '#1c2e39';
-    x.beginPath();
-    x.roundRect(-0.16, -0.16, 0.32, 0.4, 0.07);
-    x.fill();
-    x.restore();
-    circ(x, 0, 0.02, 0.07);
-    x.fill();
-  },
-  tax(x) {
-    x.beginPath();
-    x.roundRect(-0.68, -0.3, 1.36, 0.95, 0.12);
-    x.fill();
-    x.lineWidth = 0.1;
-    x.beginPath();
-    x.roundRect(-0.26, -0.56, 0.52, 0.3, 0.08);
-    x.stroke();
-    x.save();
-    x.fillStyle = '#1c2e39';
-    x.translate(0.05, 0.16);
-    x.rotate(-0.2);
-    x.beginPath();
-    x.roundRect(-0.4, -0.2, 0.8, 0.4, 0.06);
-    x.fill();
-    x.restore();
-  },
-  start(x) {
-    x.lineWidth = 0.16;
-    x.beginPath();
-    x.moveTo(-0.24, -0.4);
-    x.lineTo(-0.24, -0.68);
-    x.arcTo(-0.24, -0.84, 0, -0.84, 0.16);
-    x.arcTo(0.24, -0.84, 0.24, -0.6, 0.16);
-    x.lineTo(0.24, -0.4);
-    x.stroke();
-    x.lineJoin = 'round';
-    x.lineWidth = 0.12;
-    P(x, [
-      [0, -0.56],
-      [0.74, 0.02],
-      [0.74, 0.62],
-      [-0.74, 0.62],
-      [-0.74, 0.02],
-    ]);
-    x.fill();
-    x.stroke();
-    for (const s of [-1, 1]) {
-      circ(x, s * 0.42, 0.76, 0.12);
-      x.fill();
-    }
-    x.save();
-    x.globalCompositeOperation = 'destination-out';
-    x.beginPath();
-    x.roundRect(-0.16, 0.16, 0.32, 0.54, [0.16, 0.16, 0, 0]);
-    x.fill();
-    x.restore();
-  },
-  prison(x) {
-    x.lineWidth = 0.11;
-    x.strokeRect(-0.7, -0.65, 1.4, 1.3);
-    for (const a of [-0.42, -0.14, 0.14, 0.42]) x.fillRect(a - 0.045, -0.65, 0.09, 1.3);
-    x.fillRect(-0.7, -0.05, 1.4, 0.1);
-  },
-  vacation(x) {
-    x.save();
-    x.rotate(0.16);
-    x.beginPath();
-    x.arc(0, -0.05, 0.78, Math.PI, 0);
-    x.fill();
-    x.fillRect(-0.04, -0.1, 0.08, 0.9);
-    x.fillStyle = 'rgba(217,91,67,.55)';
-    for (const q of [-0.52, 0]) {
-      x.beginPath();
-      x.moveTo(0, -0.83);
-      x.quadraticCurveTo(q, -0.5, q, -0.05);
-      x.lineTo(q + 0.26, -0.05);
-      x.quadraticCurveTo(q + 0.26, -0.5, 0, -0.83);
-      x.fill();
-    }
-    x.restore();
-    x.beginPath();
-    x.ellipse(-0.1, 0.8, 0.85, 0.13, 0, 0, 7);
-    x.fill();
-  },
-  goprison(x) {
-    x.lineWidth = 0.13;
-    for (const s of [-1, 1]) {
-      circ(x, s * 0.45, 0.22, 0.3);
-      x.stroke();
-    }
-    x.lineWidth = 0.1;
-    x.beginPath();
-    x.arc(0, 0.05, 0.42, Math.PI * 1.15, Math.PI * 1.85);
-    x.stroke();
-  },
-};
-export function glyph(x, name, cx, cy, k, color) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const q = c.getContext('2d');
-  q.translate(128, 128);
-  q.scale(120, 120);
-  q.fillStyle = q.strokeStyle = color;
-  GLYPH[name](q);
-  x.drawImage(c, cx - k, cy - k, k * 2, k * 2);
-}
 const urls = {},
   paint = (k, n, fn) =>
     (urls[k] ||= (() => {
@@ -199,22 +18,20 @@ const urls = {},
       return c.toDataURL();
     })());
 export const flagUrl = d => paint('f' + d, 96, x => flag(x, d, 48, 48, 44));
-export const KIND = {
-  surprise: '#b3a4f7',
-  treasure: '#e9b949',
-  airport: '#8cc8ee',
-  tax: '#f08fa2',
-  start: '#4bd3a2',
-  prison: '#a9bcc8',
-  vacation: '#5fc9ee',
-  goprison: '#f08470',
-  bolt: '#f5c651',
-  drop: '#64baf2',
+// Colours for the spaces that belong to no country
+export const INKS = {
+  airport: '#4a5578',
+  bolt: '#e0a100',
+  drop: '#1590c4',
+  surprise: '#ff6b4a',
+  treasure: '#1590c4',
+  tax: '#8d86ab',
+  start: '#2dbe7e',
+  prison: '#4a5578',
+  vacation: '#ff6b4a',
+  goprison: '#e0a100',
 };
-export const glyphUrl = (sp, color) => {
-  const k = sp.icon || sp.kind;
-  return paint(k + (color || ''), 128, x => glyph(x, k, 64, 64, 60, color || KIND[k]));
-};
+export const KIND = INKS;
 const text = (x, s, y, size, color, w, cx, font = '"Onest Variable"') => {
   x.fillStyle = color;
   x.textAlign = 'center';
@@ -365,78 +182,26 @@ const slug = s =>
     .replace('ø', 'o')
     .replace(/ /g, '-');
 export const pic = sp => `./places/${slug(sp.name)}.webp`;
-const shade = (color, k) => {
-  const n = parseInt(color.slice(1), 16),
-    to = [13, 30, 42],
-    mix = (v, i) => Math.round(v * (1 - k) + to[i] * k);
-  return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map(mix).join(',')})`;
-};
-const DUTY = {
-  airport: '#2f6f9f',
-  bolt: '#a8741a',
-  drop: '#2577a8',
-  surprise: '#6a55c9',
-  treasure: '#b27a14',
-  tax: '#a84a5f',
-};
-// Fills a box with a picture without stretching it
-function cover(x, img, X, Y, W, H) {
-  const k = Math.max(W / img.width, H / img.height),
-    w = W / k,
-    h = H / k;
-  x.drawImage(img, (img.width - w) / 2, (img.height - h) / 2, w, h, X, Y, W, H);
-}
-// Paper with a row of half-moon bites along every edge, like a postage stamp
-function stamp(x, X, Y, W, H, bite, color) {
-  x.save();
-  x.shadowColor = 'rgba(0,0,0,.35)';
-  x.shadowBlur = 14;
-  x.shadowOffsetY = 5;
-  const nx = Math.round(W / (bite * 3)),
-    ny = Math.round(H / (bite * 3)),
-    sx = W / nx,
-    sy = H / ny;
-  x.beginPath();
-  x.moveTo(X, Y);
-  for (let i = 0; i < nx; i++) x.arc(X + (i + 0.5) * sx, Y, bite, Math.PI, 0, true);
-  x.lineTo(X + W, Y);
-  for (let i = 0; i < ny; i++) x.arc(X + W, Y + (i + 0.5) * sy, bite, -Math.PI / 2, Math.PI / 2, true);
-  x.lineTo(X + W, Y + H);
-  for (let i = nx - 1; i >= 0; i--) x.arc(X + (i + 0.5) * sx, Y + H, bite, 0, Math.PI, true);
-  x.lineTo(X, Y + H);
-  for (let i = ny - 1; i >= 0; i--) x.arc(X, Y + (i + 0.5) * sy, bite, Math.PI / 2, -Math.PI / 2, true);
-  x.closePath();
-  x.fillStyle = color;
-  x.fill();
-  x.restore();
-}
-// Every space is a travel stamp stuck on its country's colour. Without `img` the paper stays blank,
-// so the board is readable before the pictures arrive.
+// The print on a 3D space: white card, a colour band towards the city, a flag or clay icon, a name and a price.
+// `img` is the clay icon; until it has loaded the space is already readable without it.
 export function drawTile(x, sp, w, d, img) {
   const D = DISTRICTS[sp.district],
     cx = w / 2,
-    k = sp.icon || sp.kind;
-  if (w > 3.5) {
-    x.fillStyle = '#17323f';
-    x.fillRect(0, 0, w, d);
-    stamp(x, 0.2, 0.2, w - 0.4, d - 0.4, 0.075, '#fbf6ea');
-    x.fillStyle = '#c9d8dc';
-    x.fillRect(0.42, 0.42, w - 0.84, 2.36);
-    if (img) cover(x, img, 0.42, 0.42, w - 0.84, 2.36);
-    text(x, sp.name, 3.2, 0.52, '#17323f', w - 0.9, cx, '"Bagel Fat One"');
+    corner = w > 3.5,
+    name = sp.name.replace(' Airport', '').replace(' Company', '');
+  x.fillStyle = '#ffffff';
+  x.fillRect(0, 0, w, d);
+  if (corner) {
+    if (img) x.drawImage(img, cx - 1.05, 0.42, 2.1, 2.1);
+    text(x, name, 3.12, 0.5, '#1d1a2b', w - 0.6, cx, '"Fredoka Variable"');
     return;
   }
-  const base = D ? D.color : DUTY[k];
-  x.fillStyle = shade(base, 0.16);
-  x.fillRect(0, 0, w, d);
-  x.fillStyle = shade(base, 0.42);
-  x.fillRect(0, 0, w, 0.6);
-  stamp(x, 0.2, 0.74, w - 0.4, 1.72, 0.06, '#fbf6ea');
-  x.fillStyle = '#d5e0e2';
-  x.fillRect(0.34, 0.88, w - 0.68, 1.44);
-  if (img) cover(x, img, 0.34, 0.88, w - 0.68, 1.44);
-  D ? flag(x, sp.district, w - 0.46, 2.4, 0.23) : glyph(x, k, w - 0.48, 0.32, 0.24, '#fff');
-  text(x, sp.name, 2.95, 0.38, '#ffffff', w - 0.26, cx);
-  const fee = sp.price ? '$' + sp.price : sp.pct ? sp.pct + '%' : sp.flat ? '$' + sp.flat : '';
-  if (fee) text(x, fee, 3.68, 0.36, 'rgba(255,255,255,.86)', w, cx);
+  if (D) {
+    x.fillStyle = D.color;
+    x.fillRect(0, 0, w, 0.92);
+    flag(x, sp.district, cx, 1.62, 0.42);
+  } else if (img) x.drawImage(img, cx - 0.72, 0.62, 1.44, 1.44);
+  text(x, name, 2.5, 0.44, '#1d1a2b', w - 0.24, cx, '"Fredoka Variable"');
+  const fee = sp.price || sp.flat;
+  if (fee) text(x, '$' + fee, 3.32, 0.38, '#67627a', w, cx, '"Fredoka Variable"');
 }

@@ -26,13 +26,13 @@ async function table(options, view) {
       app.start();
       const s = structuredClone(G.state),
         own = (list, owner, level = 0) => list.forEach(i => (s.deeds[i] = { owner, level, pawned: false }));
-      own([21, 22, 24], 0, 3);
-      own([26, 27, 28], 1, 2);
+      own([21, 23, 24], 0, 3);
+      own([26, 27, 29], 1, 2);
       own([1, 3], 2, 5);
-      own([5, 15, 16], 0);
+      own([5, 15, 12], 0);
       own([35, 31, 32], 1);
-      own([13, 36, 11, 12], 3);
-      s.deeds[28].level = 3;
+      own([13, 37, 11, 28], 3);
+      s.deeds[29].level = 3;
       s.players.forEach((q, i) =>
         Object.assign(q, { pos: [24, 27, 10, 33][i], cash: [1240, 960, 715, 1480][i] }),
       );
@@ -58,7 +58,12 @@ const wide = { viewport: { width: 1440, height: 810 }, deviceScaleFactor: 1.5 };
 await Promise.all([
   (async () => {
     const { p, shot, start, change } = await table(wide, 'solid');
-    await shot('lobby');
+    await p.evaluate(() => {
+      __wl.ui.open(0);
+      __wl.ui.wear('token', 'shiba');
+      __wl.ui.do('tab', { v: '3' });
+    });
+    await shot('studio', 3000);
     await start();
     await p.evaluate(() => {
       const w = __wl.world;
@@ -70,8 +75,8 @@ await Promise.all([
     await p.evaluate(async () => {
       const { app, gsap, ui } = __wl,
         st = app.stage;
-      st.plaza();
-      await st.dice.throw([4, 4], gsap, { from: st.hand(0), power: 0.6 });
+      st.aim(0);
+      await st.dice.throw([4, 4], gsap, { from: st.hand(0), power: 0.6, room: st.room(0) });
       await st.reveal([4, 4]);
       ui.total([4, 4]);
     });
@@ -90,9 +95,15 @@ await Promise.all([
     });
     await shot('card', 1500);
     await p.waitForTimeout(3500);
-    await change(
-      `s => { s.phase = 'auction'; s.players[0].pos = 38; s.auction = { i: 38, bid: 310, by: 3, in: [0, 1, 3], turn: 0 }; }`,
-    );
+    for (const [by, bid] of [
+      [1, 200],
+      [3, 250],
+      [0, 260],
+      [3, 310],
+    ])
+      await change(
+        `s => { s.phase = 'auction'; s.players[0].pos = 39; s.auction = { i: 39, bid: ${bid}, by: ${by}, in: [0, 1, 3], turn: 0 }; }`,
+      );
     await shot('auction');
   })(),
   (async () => {
@@ -102,8 +113,8 @@ await Promise.all([
     await p.evaluate(() => {
       __wl.ui.do('trade', {});
       __wl.ui.do('partner', { p: '3' });
-      __wl.ui.do('pick', { side: 'give', i: '16' });
-      __wl.ui.do('pick', { side: 'get', i: '36' });
+      __wl.ui.do('pick', { side: 'give', i: '12' });
+      __wl.ui.do('pick', { side: 'get', i: '37' });
       const t = __wl.ui.trade;
       t.giveCash = 180;
       __wl.ui.modal();
@@ -117,8 +128,12 @@ await Promise.all([
     );
     await start();
     await shot('phone');
-    await change(`s => { s.phase = 'buy'; s.players[0].pos = 38; }`);
+    await change(`s => { s.phase = 'buy'; s.players[0].pos = 39; }`);
     await shot('phone-buy');
+    await change(
+      `s => { s.phase = 'manage'; s.cur = 1; s.trade = { from: 1, to: 0, give: [35], get: [12], giveCash: 100, getCash: 0, givePass: 0, getPass: 0 }; }`,
+    );
+    await shot('phone-trade');
   })(),
 ]);
 await b.close();

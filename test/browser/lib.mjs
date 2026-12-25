@@ -19,6 +19,11 @@ export async function open(b, o = {}, q = '') {
   p.on('pageerror', e => errs.push('PAGE ' + e.message));
   p.on('console', m => m.type() === 'error' && errs.push(m.text()));
   await p.goto(URL_ + q);
-  await p.waitForFunction(() => window.__wl || document.querySelector('.home'), null, { timeout: 8000 });
+  await p.waitForFunction(
+    () =>
+      (window.__wl || !location.port.endsWith('91')) && document.querySelector('.home, .lobby, .join, .rail'),
+    null,
+    { timeout: 20000 },
+  );
   return { p, errs };
 }
