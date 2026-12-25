@@ -21,5 +21,7 @@ if [ "$1" != online ]; then
   node test/browser/full.mjs flat & jobs="$jobs $!"
   node test/browser/phone.mjs & jobs="$jobs $!"
   wave
+  node test/browser/camera.mjs & jobs="$!"
+  wave
 fi
 exit $failed

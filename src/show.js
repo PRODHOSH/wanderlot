@@ -81,10 +81,12 @@ export class Show {
   // Drag to turn a character round
   grab(name, e) {
     const s = this.seats.get(name);
-    if (!s) return;
+    if (!s || e.button || e.ctrlKey) return;
     let x = e.clientX;
     s.held = true;
     const move = q => {
+        // The release went missing, so this is only the cursor passing by
+        if (!(q.buttons & 1)) return up();
         s.turn += s.spin = (q.clientX - x) * 0.011;
         x = q.clientX;
       },

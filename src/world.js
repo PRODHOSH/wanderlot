@@ -1392,7 +1392,7 @@ export class World {
       this.goal.az = this.now.az + Math.atan2(Math.sin(g.az - this.now.az), Math.cos(g.az - this.now.az));
     this.rate = rate;
     this.orbit = 0;
-    Object.assign(this.user, { az: 0, el: 0, d: 1 });
+    Object.assign(this.user, { az: 0, el: 0, d: 1, still: false });
   }
   follow(i, d = 16.5) {
     // A tall screen looks further into the city, or half of it would be sea
@@ -1447,7 +1447,22 @@ export class World {
     c.style.touchAction = 'none';
     const ray = new THREE.Raycaster(),
       v = new THREE.Vector2();
+    // The release of a click can go missing: a system menu, another window or a lost capture may take it
+    const letGo = () => {
+      ps.clear();
+      pinch = 0;
+    };
+    c.onlostpointercapture = e => {
+      ps.delete(e.pointerId);
+      pinch = 0;
+    };
+    c.oncontextmenu = e => {
+      e.preventDefault();
+      letGo();
+    };
+    addEventListener('blur', letGo);
     c.onpointerdown = e => {
+      if (e.button || e.ctrlKey) return letGo();
       ps.set(e.pointerId, [e.clientX, e.clientY]);
       moved = 0;
       c.setPointerCapture(e.pointerId);
@@ -1455,13 +1470,14 @@ export class World {
     c.onpointermove = e => {
       const o = ps.get(e.pointerId);
       if (!o) return;
+      // Nothing is held down any more, so this is only the cursor passing by
+      if (!(e.buttons & 1)) return letGo();
       const dx = e.clientX - o[0],
         dy = e.clientY - o[1];
       moved += Math.abs(dx) + Math.abs(dy);
       ps.set(e.pointerId, [e.clientX, e.clientY]);
       if (ps.size === 1) {
-        this.user.az -= dx * 0.005;
-        this.user.el = THREE.MathUtils.clamp(this.user.el + dy * 0.004, -0.9, 1);
+        this.turn(dx, dy);
       } else {
         const [a, b] = [...ps.values()],
           d = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -1470,7 +1486,7 @@ export class World {
       }
     };
     c.onpointerup = c.onpointercancel = e => {
-      ps.delete(e.pointerId);
+      if (!ps.delete(e.pointerId)) return;
       pinch = 0;
       if (moved < 7 && e.type === 'pointerup') {
         v.set((e.clientX / this.W) * 2 - 1, 1 - (e.clientY / this.H) * 2);
@@ -1483,10 +1499,37 @@ export class World {
       'wheel',
       e => {
         e.preventDefault();
-        this.zoom(1 + e.deltaY * 0.001);
+        // Two fingers on a trackpad turn the view, a pinch or a mouse wheel zooms.
+        // A trackpad reports its old-style delta as exactly three times the new one, a wheel in steps.
+        const pad =
+          !e.deltaMode &&
+          (e.deltaX || (e.wheelDeltaY && Math.abs(Math.abs(e.wheelDeltaY) - 3 * Math.abs(e.deltaY)) < 3));
+        if (e.ctrlKey) this.zoom(Math.exp(THREE.MathUtils.clamp(e.deltaY, -30, 30) * 0.01));
+        else if (pad) this.turn(-e.deltaX * 0.6, -e.deltaY * 0.6);
+        else this.zoom(1 + THREE.MathUtils.clamp(e.deltaY, -300, 300) * 0.001);
       },
       { passive: false },
     );
+    // Safari has its own events for a pinch
+    let was = 1;
+    c.addEventListener('gesturestart', e => {
+      e.preventDefault();
+      was = e.scale;
+    });
+    c.addEventListener('gesturechange', e => {
+      e.preventDefault();
+      if (ps.size) return;
+      this.zoom(was / e.scale);
+      was = e.scale;
+    });
+  }
+  // Turns and tilts the view by a movement in pixels
+  turn(dx, dy) {
+    this.user.az -= dx * 0.005;
+    // Stops exactly at the lowest and highest view, so turning back answers at once
+    const el = this.goal.el;
+    this.user.el = THREE.MathUtils.clamp(this.user.el + dy * 0.004, 0.12 - el, 1.45 - el);
+    this.user.still = true;
   }
   zoom(k) {
     this.user.d = THREE.MathUtils.clamp(this.user.d * k, 0.5, Math.max(1.1, (62 * this.fit) / this.goal.d));
@@ -1756,8 +1799,10 @@ export class World {
       c = this.now,
       g = this.goal;
     for (const q of ['x', 'y', 'z', 'd', 'az', 'el']) c[q] += (g[q] - c[q]) * k;
-    const az = c.az + this.user.az + Math.sin(t * 0.23) * 0.015,
-      el = THREE.MathUtils.clamp(c.el + this.user.el + Math.sin(t * 0.31) * 0.008, 0.1, 1.5),
+    // The camera breathes a little, but holds still once somebody has chosen their own angle
+    this.sway = (this.sway ?? 1) + ((this.user.still ? 0 : 1) - (this.sway ?? 1)) * Math.min(1, dt * 3);
+    const az = c.az + this.user.az + Math.sin(t * 0.23) * 0.015 * this.sway,
+      el = THREE.MathUtils.clamp(c.el + this.user.el + Math.sin(t * 0.31) * 0.008 * this.sway, 0.1, 1.5),
       d = c.d * this.user.d;
     this.shake *= Math.exp(-7 * dt);
     const s = this.shake;
