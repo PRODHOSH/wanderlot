@@ -2,11 +2,13 @@
 
 <img src="public/brand/logo.webp" width="420" alt="Wanderlot">
 
-**Buy cities around the world, build hotels and outlast your friends.**
+**Buy the world. Bankrupt your friends.**
 
-A property trading board game for two to six players that runs in the browser, in 3D or 2D.
+A property trading board game for two to six players. It runs in the browser, in 3D or 2D, and it's free.
 
-<img src="docs/street.jpg" alt="A clay animal in a hoodie standing on Shanghai, with houses, an airport and the Eiffel Tower behind it">
+### [Play it now →](https://wanderlot.prodhosh3.workers.dev)
+
+<a href="https://wanderlot.prodhosh3.workers.dev"><img src="docs/play.webp" width="800" alt="A clay rabbit throws the dice, hops to New York and buys it, and a crate drops in with the deed"></a>
 
 </div>
 
@@ -16,15 +18,16 @@ Send a friend the room link and they are in. No account and nothing to install.
 
 ## See it
 
-|                                                  The whole board                                                  |                                                              The same game in 2D                                                              |
-| :---------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------: |
-|             <img src="docs/board.jpg" alt="The 3D board from above with a small city in the middle">              |                  <img src="docs/flat.jpg" alt="The 2D board with the players on the left and your title deeds on the right">                  |
-|                                                     **Dice**                                                      |                                                           **Surprise and Treasure**                                                           |
-|   <img src="docs/dice.jpg" alt="Two fours held up to the camera in front of a yellow burst that says doubles">    |                                    <img src="docs/card.jpg" alt="A Surprise card that sends you to Start">                                    |
-|                                                   **Auctions**                                                    |                                                                  **Trading**                                                                  |
-| <img src="docs/auction.jpg" alt="The bids for New York stacked up beside its title deed, with the bidders below"> |           <img src="docs/trade.jpg" alt="A table split in two colours: a company and cash on one side, San Francisco on the other">           |
-|                                             **Dress your character**                                              |                                                                **On a phone**                                                                 |
-|       <img src="docs/studio.jpg" alt="The studio: a large shiba in a straw hat beside a wardrobe of hats">        | <img src="docs/phone.jpg" width="190" alt="The board on a phone"> <img src="docs/phone-trade.jpg" width="190" alt="A trade offer on a phone"> |
+|                                                                                                                  |                                                                                                                                               |
+| :--------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------: |
+|                                         **Fight over a city at auction**                                         |                                                         **Make deals you'll regret**                                                          |
+| <img src="docs/auction.webp" alt="Four animals bid for New York and every bid stacks up in the bidder's colour"> |                        <img src="docs/trade.webp" alt="A trade is accepted, and the title deeds and cash swap sides">                         |
+|                                                 **Build hotels**                                                 |                                                          **Get airlifted to prison**                                                          |
+|                          <img src="docs/hotel.webp" alt="A hotel goes up in Shanghai">                           |             <img src="docs/prison.webp" alt="A helicopter carries a cat in a top hat across the island and drops it behind bars">             |
+|                                                 **Draw a card**                                                  |                                                           **Dress your character**                                                            |
+|                <img src="docs/card.webp" alt="A Treasure card rises from the board and pays out">                |                           <img src="docs/studio.webp" alt="An elephant tries on a crown, a shirt and star glasses">                           |
+|                                     **Switch to 2D in the middle of a turn**                                     |                                                            **Play on your phone**                                                             |
+|          <img src="docs/flat.webp" alt="The 3D board becomes a flat one, and the dice roll across it">           | <img src="docs/phone.jpg" width="170" alt="The board on a phone"> <img src="docs/phone-trade.jpg" width="170" alt="A trade offer on a phone"> |
 
 ## Features
 
